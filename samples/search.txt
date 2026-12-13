@@ -1,0 +1,30 @@
+摄影师用缓慢推进强调人物迟疑的表情。|Which camera movement conveys hesitation?
+音频录制前先关闭风扇并远离窗户，降低环境噪声。|怎么减少录音里的杂音
+将咖啡豆磨粗可以减缓过度萃取产生的苦味。|如何让咖啡不那么苦
+When the sun sets, the shadows get longer.|太阳落山的时候影子怎样变化
+每周备份数据库，保留四个版本。|How long is the database backup history?
+跑步比赛开始前请先到签到处领取号码布。|参赛者去哪里取号
+快门时间变长时运动物体容易拖影。|拍出来移动的东西很糊是怎么回事
+自动对焦模式会根据画面中的人脸调整焦点。|How does a camera keep the face sharp?
+离开教室前请关闭投影仪和灯光。|下课后要关掉哪些设备
+压缩图像时保留原图，以方便重新编辑。|Why keep an uncompressed copy?
+长时间拍摄建议携带备用电池与存储卡。|外出录像一天应带什么配件
+用低角度拍摄可以使建筑显得高耸。|怎么把一栋楼拍得更高大
+分辨率设置位于导出面板的高级选项。|在哪里修改输出画面尺寸
+A light behind the subject creates a bright outline.|哪种布光能勾勒轮廓
+在面团发酵后进行第二次揉面。|When should dough be kneaded again?
+公交末班车每天晚上十点发车。|最晚几点还能坐公共汽车
+薄荷适合在光照充足的地方种植。|Where should mint be planted?
+打开字幕编辑器，拖动起点来修正声音和文字的时间偏差。|对白比字幕晚怎么调整
+The library closes on Wednesdays for cleaning.|星期几不能去图书馆借书
+修改代码前先创建独立的开发分支。|How should I isolate my code changes?
+电影结尾的长镜头没有剪辑，观众可以一直观察演员动作。|片尾为什么可以连续观察表演
+交响乐团以小提琴声部拉开序幕。|What instrument opens the concert?
+表格第二列记录了每月的运输费用。|运费应该填在哪一栏
+水彩纸的粗糙纹理适合表现岩石表面。|What paper texture helps paint rocks?
+录制屏幕时隐藏鼠标可以减少视觉干扰。|如何避免录屏里出现指针
+镜头向左平移时保持地平线水平。|横向移动相机应保持什么不倾斜
+把书名和作者姓名写入参考文献列表。|引用一本书要记录哪些信息
+A tripod helps avoid unwanted shake in the footage.|什么器材能让视频稳定
+始发站的人工售票窗口可以办理退票。|不想乘车去哪里退钱
+每次模型切换时先卸载旧权重以释放显存。|How can I free GPU memory when changing the model?

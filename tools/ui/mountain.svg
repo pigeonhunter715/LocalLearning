@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1220" height="300" viewBox="0 0 1220 300" preserveAspectRatio="xMaxYMid slice">
+<defs>
+<linearGradient id="sky" x2=".85" y2="1"><stop stop-color="#f1f8f4"/><stop offset="1" stop-color="#d9eee6"/></linearGradient>
+<linearGradient id="fog" x2="0" y2="1"><stop stop-color="#53988b"/><stop offset="1" stop-color="#b8d9cb"/></linearGradient>
+<linearGradient id="fade"><stop stop-color="#f0f8f4"/><stop offset=".48" stop-color="#edf7f3"/><stop offset=".78" stop-color="#e7f5f0" stop-opacity="0"/></linearGradient>
+<filter id="paper"><feTurbulence type="fractalNoise" baseFrequency=".72" numOctaves="3" stitchTiles="stitch"/></filter>
+<path id="bird" d="M0 0q7-1 11 5 2-6 10-8" stroke="#316c60" fill="none" stroke-width="1.7" stroke-linecap="round"/>
+</defs>
+<path fill="url(#sky)" d="M0 0h1220v300H0z"/>
+<circle cx="1030" cy="92" r="47" fill="#f5ba78"/>
+<path fill="#f8fcf6" opacity=".8" d="M924 99l180-3-89 6zM998 86l215-5-135 7zM630 124l254-7 140 7z"/>
+<path fill="#c6e3d6" d="M495 160Q636 48 754 135L800 110 824 121 861 95 891 109 940 70 950 73 1029 139 1110 86 1131 106 1220 41V300H495Z"/>
+<path fill="#a7d4c3" d="M360 170L500 103 636 152 720 94 780 135 829 121 874 151 915 156 977 122 1008 146 1110 70 1133 90 1191 38 1220 30V300H360Z"/>
+<path fill="url(#fog)" d="M380 210L544 171Q640 201 783 110L840 148 899 143 920 159 962 168 1017 145 1040 142 1100 111 1157 131 1220 79V300H380Z"/>
+<path fill="#deeee2" opacity=".55" d="M523 184q116-33 266-19t260 7q-238 46-526 12M771 132l142 4-73 6z"/>
+<path fill="#549588" d="M580 246Q660 176 733 196T854 170L884 166 923 175 964 173Q1077 168 1160 112L1220 99V302H580Z"/>
+<path fill="#2f796e" d="M682 288Q772 211 871 213T1044 184L1098 174Q1169 158 1220 119V300H682Z"/>
+<path fill="#1a6056" d="M810 300Q941 237 1036 238T1220 181V300Z"/>
+<g fill="none" stroke="#e9f8e9" stroke-opacity=".45"><path d="M745 207q43-19 96-14t133-2M640 208q123-7 183-3M872 241q166-4 215-18"/></g>
+<use href="#bird" x="821" y="65"/><use href="#bird" transform="translate(852 55) scale(.63)"/><use href="#bird" transform="translate(873 74) scale(.76)"/>
+<rect width="1220" height="300" filter="url(#paper)" opacity=".085"/>
+<path fill="url(#fade)" d="M0 0h1220v300H0z"/></svg>

@@ -1,0 +1,17 @@
+# Proposed target: Windows x86_64 / CPython 3.11. No existing environment changes.
+fastapi
+uvicorn
+httpx
+pydantic>=2
+psutil
+numpy
+sherpa-onnx==2.0.4
+rapidocr==3.10.1
+onnxruntime==1.32.0
+scenedetect-headless==0.7.4
+pypdf
+python-docx
+trafilatura
+mcp<2
+
+opencv-python-headless>=4.11,<5

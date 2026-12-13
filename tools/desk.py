@@ -1,0 +1,238 @@
+"""Loopback-only desktop interface. Launch with 工作台.cmd."""
+import contextlib,threading,sqlite3,os,sys,time,json,secrets,webbrowser,socket,subprocess
+from pathlib import Path
+from urllib.parse import unquote,urlsplit
+from functools import lru_cache
+from fastapi import FastAPI,Request,HTTPException
+from fastapi.responses import FileResponse,Response,JSONResponse
+import uvicorn
+from library import ROOT,connect,search,correct,fingerprint
+from study import init,load,fresh,attach
+from verification import current,decide,seal
+from synthesis import get_rows
+from discovery import link_ok,shortcuts,LABELS
+import desk_queue as tasks
+
+UI=ROOT/'tools/ui'
+KEY=secrets.token_urlsafe(32)
+PORT=18136
+config=ROOT/'data/desktop-session.json'
+stop=threading.Event()
+@contextlib.asynccontextmanager
+async def lifespan(app):
+    for scope in ['mine','demo']:
+        with contextlib.closing(connect(tasks.path(scope))) as db:init(db)
+    tasks.init()
+    worker=threading.Thread(target=tasks.loop,args=(stop,),daemon=True)
+    worker.start()
+    yield
+    stop.set()
+    worker.join(2)
+
+app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None,lifespan=lifespan)
+@app.middleware('http')
+async def guard(req,call_next):
+    host='127.0.0.1:'+str(PORT)
+    if req.headers.get('host')!=host or req.headers.get('origin','http://'+host)!='http://'+host:
+        return Response(status_code=403)
+    if req.headers.get('sec-fetch-site','none') not in ('none','same-origin'):return Response(status_code=403)
+    url=req.url.path
+    if url.startswith('/api/'):
+        if not secrets.compare_digest(req.headers.get('x-desk',''),KEY):return Response(status_code=403)
+        if req.method=='POST' and (req.headers.get('content-type')!='application/json' or not req.headers.get('content-length','').isdigit()
+                                  or int(req.headers['content-length'])>70000):return Response(status_code=400)
+    if url.startswith('/media/') and not secrets.compare_digest(req.cookies.get('desk',''),KEY):return Response(status_code=403)
+    reply=await call_next(req)
+    if url=='/api/state' and reply.status_code==200:reply.set_cookie('desk',KEY,httponly=True,samesite='strict',path='/media/')
+    reply.headers.update({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
+       'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"})
+    return reply
+
+@app.exception_handler(ValueError)
+async def value_error(req,exc):return JSONResponse({'error':str(exc)},400)
+
+@app.get('/')
+def home():return FileResponse(UI/'index.html')
+
+@app.get('/ui/{name}')
+def static(name:str):
+    if name not in ('desk.css','desk.js','mountain.svg'):raise HTTPException(404)
+    return FileResponse(UI/name,media_type={'css':'text/css','js':'application/javascript','svg':'image/svg+xml'}[name.rsplit('.',1)[1]])
+
+@contextlib.contextmanager
+def session(scope):
+    with contextlib.closing(sqlite3.connect(tasks.path(scope),timeout=10)) as db:
+        db.row_factory=sqlite3.Row
+        db.execute('PRAGMA foreign_keys=ON')
+        yield db
+
+VIDEOS={'.mp4','.mov','.webm','.m4v','.avi','.mkv','.mpeg','.mpg','.wmv','.ts'}
+AUDIO={'.mp3','.m4a','.aac','.flac','.wav','.ogg'}
+IMAGES={'.jpg','.jpeg','.webp','.bmp','.png'}
+def media_type(uri):
+    if not uri.startswith('file:///'):return '摘要'
+    ext=Path(unquote(urlsplit(uri).path)).suffix.lower()
+    return '视频' if ext in VIDEOS else '音频' if ext in AUDIO else '图片' if ext in IMAGES else '文档'
+
+def sources(db):
+    out=[]
+    for r in db.execute("""SELECT s.id,s.title,s.canonical_uri,count(*) AS total,max(a.end_ms) AS ms,
+                max(a.fingerprint='deep3-rhythm') AS deep, substr(s.retrieved_at,1,10) AS date
+                FROM source s JOIN active_segment a ON a.source_id=s.id GROUP BY s.id ORDER BY s.id DESC"""):
+        v=dict(r);v['kind']=media_type(v.pop('canonical_uri'));out.append(v)
+    return out
+
+def overview(db,scope):
+    docs=sources(db)
+    cards=list(current(db))
+    history=[]
+    for raw, in db.execute('SELECT payload FROM study_record ORDER BY mission_id DESC'):
+        task=json.loads(raw)
+        stale=bool(task.get('summary') and not fresh(db,task))
+        history.append(dict(id=task['id'],goal=task['goal'],mode=task['mode'],video=task['video'],date=task['started'],
+                      state='证据已变' if stale else task['state'],candidates=len(task['candidates']),
+                      count=sum(c['task']==task['id'] for c in cards),sources=task['sources'] or task.get('local_ids') or []))
+    return dict(history=history,docs=docs,jobs=tasks.jobs(scope),cards=len(cards),reviewed=sum(c['state']=='reviewed' for c in cards),
+            contested=sum(c['state']=='contested' for c in cards),shared=sum(c['shared'] for c in cards),
+            youtube=bool(os.environ.get('YOUTUBE_API_KEY')))
+
+@app.get('/api/state')
+def state(scope:str):
+    with session(scope) as db:return overview(db,scope)
+
+@app.get('/api/cards')
+def cards(scope:str):
+    with session(scope) as db:return [dict(c,seal=seal(c)) for c in current(db)]
+
+@app.get('/api/search')
+def find(scope:str,q:str):
+    with session(scope) as db:return [{k:v for k,v in r.items() if k!='canonical_uri'} for r in search(db,q[:160],None,20)]
+
+@app.get('/api/task/{mid}')
+def detail(scope:str,mid:int):
+    with session(scope) as db:
+        st=load(db,mid)
+        summary=st.get('summary') if fresh(db,st) else None
+        return dict(id=mid,goal=st['goal'],mode=st['mode'],queries=st['queries'],started=st['started'],errors=st['errors'],
+             state='证据已变' if st.get('summary') and not summary else st['state'],summary=summary,
+             links=shortcuts(st['queries']) if st['mode']=='web' else [],
+             refs=[{k:r[k] for k in ('id','source_id','title','body','locator','start_ms','kind')} for r in get_rows(db,st['matches'])],
+             candidates=[dict(title=c['title'],url=c['url'],provider=LABELS[c['provider']],reason=c['reason'],state=c['status'],
+                         source=c.get('source')) for c in st['candidates'] if link_ok(c['url'])])
+
+@app.get('/api/source/{sid}')
+def origin(scope:str,sid:int):
+    with session(scope) as db:
+        s=next((s for s in sources(db) if s['id']==sid),None)
+        if not s:raise ValueError('来源已失效。')
+        s['items']=list(map(dict,db.execute("""SELECT a.id,a.kind,a.body,a.locator,a.start_ms,a.end_ms,a.extractor,
+            a.fingerprint LIKE 'deep3-%' AS deep FROM active_segment a WHERE a.source_id=?
+            ORDER BY a.start_ms,a.id""",(sid,))))
+        row=db.execute('SELECT url,license,author FROM web_origin WHERE source_id=?',(sid,)).fetchone()
+        if row and link_ok(row['url']):s['origin']=dict(row)
+        return s
+
+@lru_cache(25)
+def unchanged(p,mtime,size,digest):return fingerprint(p)==digest
+
+@lru_cache(40)
+def preview(p,mtime,kind):
+    import cv2,numpy as np
+    if kind=='图片':im=cv2.imdecode(np.fromfile(p,dtype=np.uint8),cv2.IMREAD_COLOR)
+    else:
+        cap=cv2.VideoCapture(str(p))
+        try:
+            cap.set(cv2.CAP_PROP_POS_FRAMES,int(cap.get(cv2.CAP_PROP_FRAME_COUNT)*.35))
+            ok,im=cap.read()
+        finally:cap.release()
+    if im is None:raise HTTPException(404)
+    ratio=min(1,500/max(im.shape[:2]))
+    return cv2.imencode('.jpg',cv2.resize(im,None,fx=ratio,fy=ratio,interpolation=cv2.INTER_AREA))[1].tobytes()
+
+@app.get('/media/{scope}/{sid}/{part}')
+def media(scope:str,sid:int,part:str):
+    with session(scope) as db:
+        r=db.execute('SELECT canonical_uri,independence_group FROM active_segment WHERE source_id=? LIMIT 1',(sid,)).fetchone()
+        if not r or media_type(r[0]) not in ('视频','图片','音频'):raise HTTPException(404)
+    p=Path(unquote(urlsplit(r[0]).path).lstrip('/'))
+    if not p.is_absolute() or not p.is_file():raise HTTPException(404)
+    st=p.stat()
+    if not unchanged(p,st.st_mtime_ns,st.st_size,r[1]):raise HTTPException(409)
+    if part=='thumb' and media_type(r[0]) in ('图片','视频'):
+        return Response(preview(p,st.st_mtime_ns,media_type(r[0])),media_type='image/jpeg')
+    if part!='play':raise HTTPException(404)
+    return FileResponse(p)
+
+@app.post('/api/act')
+def act(scope:str,body:dict):
+    op=body.get('op')
+    with session(scope) as db:
+        if op=='stop':
+            if any(x['state'] in ('运行中','等待中') for k in ('mine','demo') for x in tasks.jobs(k)):
+                raise ValueError('仍有任务在处理或等待，请完成任务后再退出。')
+            app.state.server.should_exit=True
+            return dict(message='本地服务已关闭。')
+        if op=='pick':
+            n=tasks.pick(scope,body.get('vision',True))
+            return dict(message=f'{n} 项导入已加入队列' if n else '未选择文件')
+        if op=='decide':
+            if scope!='mine' and body['action']=='share':raise ValueError('演示材料不对 Codex 开放。')
+            decide(db,body['mid'],body['cid'],body['action'],body['seal'])
+            return dict(message='已更新卡片')
+        if op=='correct':
+            text=body['text'].strip();reason=body['reason'].strip()
+            if len(text)>1800 or len(reason)>500:raise ValueError('修订内容过长')
+            correct(db,body['id'],text,reason)
+            return dict(message='修订已记录，依赖旧证据的卡片已隐藏')
+        if op=='attach':
+            if any(j['task']==body['mid'] and j['state']=='运行中' for j in tasks.jobs(scope)):raise ValueError('请等任务结束后补充链接。')
+            n=attach(db,body['mid'],body['links'])
+            return dict(message=f'已添加 {n} 条去重候选')
+        job=tasks.submit(db,scope,op,body.get('goal',''),body.get('ids',[]),body.get('refresh',False))
+        return dict(message='已取消排队' if op=='cancel' else f'任务 {job} 已加入队列',job=job)
+
+def main():
+    import urllib.request
+    import msvcrt
+    global PORT,KEY
+    demo='--demo' in sys.argv
+    def open_desk(k):
+        url=f'http://127.0.0.1:{PORT}/#'+k+('/demo' if demo else '/mine')
+        if '--headless' not in sys.argv:webbrowser.open(url)
+        print('工作台已启动。保持窗口开启，按 Ctrl+C 关闭服务。',flush=True)
+    lock=(ROOT/'data/desktop.lock').open('a+b')
+    lock.seek(0)
+    try:msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+    except OSError:
+        for attempt in range(30):
+            if config.exists():break
+            time.sleep(.15)
+        try:
+            prev=json.loads(config.read_text());prevport=int(prev['port'])
+            if 18136<=prevport<=18155:
+                req=urllib.request.Request(f'http://127.0.0.1:{prevport}/api/state?scope=mine',headers={'X-Desk':prev['token']})
+                with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req,timeout=3) as r:
+                    if 'docs' in json.load(r):
+                        PORT=prevport;open_desk(prev['token']);return
+        except Exception:pass
+        raise RuntimeError('工作台正在启动或已运行，请稍候再试。')
+    sock=socket.socket()
+    if hasattr(socket,'SO_EXCLUSIVEADDRUSE'):sock.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
+    for PORT in range(18136,18156):
+        try:sock.bind(('127.0.0.1',PORT));break
+        except OSError:continue
+    else:raise RuntimeError('没有空闲的工作台端口。')
+    server=uvicorn.Server(uvicorn.Config(app,host='127.0.0.1',port=PORT,access_log=False,log_level='warning',proxy_headers=False))
+    app.state.server=server
+    def ready():
+        while not server.started and not server.should_exit:time.sleep(.12)
+        if server.started:
+            config.write_text(json.dumps({'port':PORT,'token':KEY,'pid':os.getpid()}))
+            open_desk(KEY)
+    threading.Thread(target=ready,daemon=True).start()
+    try:server.run(sockets=[sock])
+    finally:
+        if config.exists() and json.loads(config.read_text()).get('pid')==os.getpid():config.unlink()
+        sock.close()
+        lock.close()
+if __name__=='__main__':main()

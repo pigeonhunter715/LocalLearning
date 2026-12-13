@@ -1,0 +1,96 @@
+{
+  "profile": "single-user-windows-4060",
+  "status": "design_only",
+  "library": "D:\\LocalLearning\\data",
+  "timezone": "Asia/Shanghai",
+  "bind": "127.0.0.1",
+  "mcp": "stdio",
+  "network": {
+    "discovery": "off",
+    "primary_when_enabled": "ops-web-search-001",
+    "region": "上海",
+    "way": "lite",
+    "content_type": "snippet",
+    "extend_search": false,
+    "search_calls_per_task": 12,
+    "max_unique_candidates": 60,
+    "max_new_sources": 10,
+    "max_media_minutes": 120,
+    "host_limit": 3,
+    "permit_cloud_inference": false,
+    "cloud_model_if_enabled": "qwen3.5-flash",
+    "upload_original": false,
+    "monthly_cap_cny": 0,
+    "retry_limit": 2
+  },
+  "resources": {
+    "disk_reserve_GiB": 60,
+    "staging_limit_GB": 10,
+    "initial_data_quota_GB": 100,
+    "max_heavy_workers": 1,
+    "cpu_worker_threads": 4,
+    "min_free_RAM_GiB": {
+      "light": 2,
+      "asr": 4,
+      "vlm": 6,
+      "embed": 3
+    },
+    "vlm_min_free_VRAM_MiB": 5632,
+    "vlm_target_residual_MiB": 768,
+    "resource_poll_seconds": 30,
+    "gpu_idle_unload_seconds": 90,
+    "stop_external_apps": false
+  },
+  "vlm": {
+    "model": "models/vlm4/Qwen3.5-4B-Q4_K_M.gguf",
+    "projector": "models/vlm4/mmproj-F16.gguf",
+    "context": 4096,
+    "parallel": 1,
+    "reasoning": false,
+    "image_long_edge": 640,
+    "max_frames_per_request": 3,
+    "max_response_tokens": 384,
+    "retry_frames": 1
+  },
+  "video": {
+    "presets": {
+      "lecture": {
+        "stored_frames_per_hour": 60
+      },
+      "balanced": {
+        "stored_frames_per_hour": 240
+      },
+      "film": {
+        "stored_frames_per_hour": 720
+      }
+    },
+    "first_pass_vlm_groups_per_hour": 40,
+    "review_fps": 4,
+    "review_window_sec": 3,
+    "asr_chunk_max_sec": 25,
+    "vad_overlap_ms": 300,
+    "asr_rate_hz": 16000
+  },
+  "retrieval": {
+    "model": "models/emb/Qwen3-Embedding-0.6B-Q8_0.gguf",
+    "pooling": "last",
+    "l2_normalize": true,
+    "dimensions": 1024,
+    "chunk_target_tokens": 384,
+    "chunk_overlap_tokens": 48,
+    "lexical_k": 30,
+    "dense_k": 30,
+    "rrf_k": 60,
+    "max_per_source": 2,
+    "top_k": 6,
+    "evidence_budget_tokens": 1800
+  },
+  "automation": {
+    "schedule_enabled": false,
+    "skills": "draft_only",
+    "write_existing_skill": false,
+    "weekly_backup": true,
+    "keep_original_by_default": false,
+    "delete_user_files": false
+  }
+}

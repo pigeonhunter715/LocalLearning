@@ -1,0 +1,242 @@
+[
+  {
+    "frames": [
+      "samples\\charts\\dir_0_0.png",
+      "samples\\charts\\dir_0_1.png",
+      "samples\\charts\\dir_0_2.png"
+    ],
+    "expected": "right"
+  },
+  {
+    "frames": [
+      "samples\\charts\\dir_1_0.png",
+      "samples\\charts\\dir_1_1.png",
+      "samples\\charts\\dir_1_2.png"
+    ],
+    "expected": "left"
+  },
+  {
+    "frames": [
+      "samples\\charts\\dir_2_0.png",
+      "samples\\charts\\dir_2_1.png",
+      "samples\\charts\\dir_2_2.png"
+    ],
+    "expected": "down"
+  },
+  {
+    "frames": [
+      "samples\\charts\\dir_3_0.png",
+      "samples\\charts\\dir_3_1.png",
+      "samples\\charts\\dir_3_2.png"
+    ],
+    "expected": "up"
+  },
+  {
+    "frames": [
+      "samples\\charts\\dir_4_0.png",
+      "samples\\charts\\dir_4_1.png",
+      "samples\\charts\\dir_4_2.png"
+    ],
+    "expected": "right"
+  },
+  {
+    "frames": [
+      "samples\\charts\\dir_5_0.png",
+      "samples\\charts\\dir_5_1.png",
+      "samples\\charts\\dir_5_2.png"
+    ],
+    "expected": "left"
+  },
+  {
+    "frames": [
+      "samples\\charts\\dir_6_0.png",
+      "samples\\charts\\dir_6_1.png",
+      "samples\\charts\\dir_6_2.png"
+    ],
+    "expected": "down"
+  },
+  {
+    "frames": [
+      "samples\\charts\\dir_7_0.png",
+      "samples\\charts\\dir_7_1.png",
+      "samples\\charts\\dir_7_2.png"
+    ],
+    "expected": "up"
+  },
+  {
+    "frames": [
+      "samples\\charts\\dir_8_0.png",
+      "samples\\charts\\dir_8_1.png",
+      "samples\\charts\\dir_8_2.png"
+    ],
+    "expected": "right"
+  },
+  {
+    "frames": [
+      "samples\\charts\\dir_9_0.png",
+      "samples\\charts\\dir_9_1.png",
+      "samples\\charts\\dir_9_2.png"
+    ],
+    "expected": "left"
+  },
+  {
+    "frames": [
+      "samples\\charts\\dir_10_0.png",
+      "samples\\charts\\dir_10_1.png",
+      "samples\\charts\\dir_10_2.png"
+    ],
+    "expected": "down"
+  },
+  {
+    "frames": [
+      "samples\\charts\\dir_11_0.png",
+      "samples\\charts\\dir_11_1.png",
+      "samples\\charts\\dir_11_2.png"
+    ],
+    "expected": "up"
+  },
+  {
+    "frames": [
+      "samples\\charts\\dir_12_0.png",
+      "samples\\charts\\dir_12_1.png",
+      "samples\\charts\\dir_12_2.png"
+    ],
+    "expected": "right"
+  },
+  {
+    "frames": [
+      "samples\\charts\\dir_13_0.png",
+      "samples\\charts\\dir_13_1.png",
+      "samples\\charts\\dir_13_2.png"
+    ],
+    "expected": "left"
+  },
+  {
+    "frames": [
+      "samples\\charts\\dir_14_0.png",
+      "samples\\charts\\dir_14_1.png",
+      "samples\\charts\\dir_14_2.png"
+    ],
+    "expected": "down"
+  },
+  {
+    "frames": [
+      "samples\\charts\\dir_15_0.png",
+      "samples\\charts\\dir_15_1.png",
+      "samples\\charts\\dir_15_2.png"
+    ],
+    "expected": "up"
+  },
+  {
+    "frames": [
+      "samples\\charts\\dir_16_0.png",
+      "samples\\charts\\dir_16_1.png",
+      "samples\\charts\\dir_16_2.png"
+    ],
+    "expected": "right"
+  },
+  {
+    "frames": [
+      "samples\\charts\\dir_17_0.png",
+      "samples\\charts\\dir_17_1.png",
+      "samples\\charts\\dir_17_2.png"
+    ],
+    "expected": "left"
+  },
+  {
+    "frames": [
+      "samples\\charts\\dir_18_0.png",
+      "samples\\charts\\dir_18_1.png",
+      "samples\\charts\\dir_18_2.png"
+    ],
+    "expected": "down"
+  },
+  {
+    "frames": [
+      "samples\\charts\\dir_19_0.png",
+      "samples\\charts\\dir_19_1.png",
+      "samples\\charts\\dir_19_2.png"
+    ],
+    "expected": "up"
+  },
+  {
+    "frames": [
+      "samples\\charts\\dir_20_0.png",
+      "samples\\charts\\dir_20_1.png",
+      "samples\\charts\\dir_20_2.png"
+    ],
+    "expected": "right"
+  },
+  {
+    "frames": [
+      "samples\\charts\\dir_21_0.png",
+      "samples\\charts\\dir_21_1.png",
+      "samples\\charts\\dir_21_2.png"
+    ],
+    "expected": "left"
+  },
+  {
+    "frames": [
+      "samples\\charts\\dir_22_0.png",
+      "samples\\charts\\dir_22_1.png",
+      "samples\\charts\\dir_22_2.png"
+    ],
+    "expected": "down"
+  },
+  {
+    "frames": [
+      "samples\\charts\\dir_23_0.png",
+      "samples\\charts\\dir_23_1.png",
+      "samples\\charts\\dir_23_2.png"
+    ],
+    "expected": "up"
+  },
+  {
+    "frames": [
+      "samples\\charts\\dir_24_0.png",
+      "samples\\charts\\dir_24_1.png",
+      "samples\\charts\\dir_24_2.png"
+    ],
+    "expected": "right"
+  },
+  {
+    "frames": [
+      "samples\\charts\\dir_25_0.png",
+      "samples\\charts\\dir_25_1.png",
+      "samples\\charts\\dir_25_2.png"
+    ],
+    "expected": "left"
+  },
+  {
+    "frames": [
+      "samples\\charts\\dir_26_0.png",
+      "samples\\charts\\dir_26_1.png",
+      "samples\\charts\\dir_26_2.png"
+    ],
+    "expected": "down"
+  },
+  {
+    "frames": [
+      "samples\\charts\\dir_27_0.png",
+      "samples\\charts\\dir_27_1.png",
+      "samples\\charts\\dir_27_2.png"
+    ],
+    "expected": "up"
+  },
+  {
+    "frames": [
+      "samples\\charts\\dir_28_0.png",
+      "samples\\charts\\dir_28_1.png",
+      "samples\\charts\\dir_28_2.png"
+    ],
+    "expected": "right"
+  },
+  {
+    "frames": [
+      "samples\\charts\\dir_29_0.png",
+      "samples\\charts\\dir_29_1.png",
+      "samples\\charts\\dir_29_2.png"
+    ],
+    "expected": "left"
+  }
+]

@@ -1,0 +1,128 @@
+{
+  "revision": "2026-12-12",
+  "target": "Windows x64, CPython 3.11, RTX 4060 Laptop 8 GiB",
+  "status": "design_only",
+  "note": "文件长度与摘要来自发布方元数据。尚未下载或在本机加载。磁盘下载量不等于解压后大小或峰值显存。",
+  "model_download_bytes": 4953309255,
+  "runner_download_bytes": 769299696,
+  "default_models": [
+    {
+      "role": "多帧理解与文本归纳",
+      "path": "models/vlm4/Qwen3.5-4B-Q4_K_M.gguf",
+      "repo": "unsloth/Qwen3.5-4B-GGUF",
+      "filename": "Qwen3.5-4B-Q4_K_M.gguf",
+      "revision": "e87f176479d0855a907a41277aca2f8ee7a09523",
+      "url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf",
+      "bytes": 2740937888,
+      "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"
+    },
+    {
+      "role": "视觉投影器",
+      "path": "models/vlm4/mmproj-F16.gguf",
+      "repo": "unsloth/Qwen3.5-4B-GGUF",
+      "filename": "mmproj-F16.gguf",
+      "revision": "e87f176479d0855a907a41277aca2f8ee7a09523",
+      "url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/mmproj-F16.gguf",
+      "bytes": 672423616,
+      "sha256": "cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864"
+    },
+    {
+      "role": "中文和跨语言检索",
+      "path": "models/emb/Qwen3-Embedding-0.6B-Q8_0.gguf",
+      "repo": "Qwen/Qwen3-Embedding-0.6B-GGUF",
+      "filename": "Qwen3-Embedding-0.6B-Q8_0.gguf",
+      "revision": "370f27d7550e0def9b39c1f16d3fbaa13aa67728",
+      "url": "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/370f27d7550e0def9b39c1f16d3fbaa13aa67728/Qwen3-Embedding-0.6B-Q8_0.gguf",
+      "bytes": 639150592,
+      "sha256": "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439"
+    },
+    {
+      "role": "语音分段",
+      "path": "models/asr/silero_vad.onnx",
+      "repo": "k2-fsa/sherpa-onnx",
+      "filename": "silero_vad.onnx",
+      "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx",
+      "bytes": 643854,
+      "sha256": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
+    },
+    {
+      "role": "多语种转写（压缩包）",
+      "path": "models/asr/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2",
+      "repo": "k2-fsa/sherpa-onnx",
+      "filename": "sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2",
+      "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2",
+      "bytes": 878702423,
+      "sha256": "393f8a14e2f5fb96746aaab342997a40641001fbd5bf9592a080a8329178ee96"
+    },
+    {
+      "role": "文字检测",
+      "path": "models/ocr/ch_PP-OCRv5_det_mobile.onnx",
+      "repo": "RapidAI/RapidOCR",
+      "filename": "ch_PP-OCRv5_det_mobile.onnx",
+      "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/det/ch_PP-OCRv5_det_mobile.onnx",
+      "sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae",
+      "bytes": 4819576
+    },
+    {
+      "role": "文字识别",
+      "path": "models/ocr/ch_PP-OCRv5_rec_mobile.onnx",
+      "repo": "RapidAI/RapidOCR",
+      "filename": "ch_PP-OCRv5_rec_mobile.onnx",
+      "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/ch_PP-OCRv5_rec_mobile.onnx",
+      "sha256": "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5",
+      "bytes": 16631306
+    }
+  ],
+  "runtime": [
+    {
+      "role": "推理运行库",
+      "path": "runtime/llama/cudart-llama-bin-win-cuda-12.4-x64.zip",
+      "repo": "ggml-org/llama.cpp",
+      "filename": "cudart-llama-bin-win-cuda-12.4-x64.zip",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13171/cudart-llama-bin-win-cuda-12.4-x64.zip",
+      "bytes": 391443627,
+      "sha256": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6"
+    },
+    {
+      "role": "推理程序",
+      "path": "runtime/llama/llama-b13171-bin-win-cuda-12.4-x64.zip",
+      "repo": "ggml-org/llama.cpp",
+      "filename": "llama-b13171-bin-win-cuda-12.4-x64.zip",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13171/llama-b13171-bin-win-cuda-12.4-x64.zip",
+      "bytes": 377856069,
+      "sha256": "eeb76673d161f9711eccc069628d922ed2e21447f9204908a8b51c48bf07207b"
+    }
+  ],
+  "optional_comparison_only": [
+    {
+      "role": "同尺寸高精度对照，复用 4B 视觉投影器",
+      "path": "ab/vlm4/Qwen3.5-4B-Q5_K_M.gguf",
+      "repo": "unsloth/Qwen3.5-4B-GGUF",
+      "filename": "Qwen3.5-4B-Q5_K_M.gguf",
+      "revision": "e87f176479d0855a907a41277aca2f8ee7a09523",
+      "url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q5_K_M.gguf",
+      "bytes": 3143656608,
+      "sha256": "8814232b85594dcd46c50e5b8b29324a7efe9e746edbe8a3d1df3d3fce7aad39"
+    },
+    {
+      "role": "9B 对照，需要单独的视觉投影器",
+      "path": "ab/vlm9/Qwen3.5-9B-Q4_K_M.gguf",
+      "repo": "unsloth/Qwen3.5-9B-GGUF",
+      "filename": "Qwen3.5-9B-Q4_K_M.gguf",
+      "revision": "3885219b6810b007914f3a7950a8d1b469d598a5",
+      "url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/Qwen3.5-9B-Q4_K_M.gguf",
+      "bytes": 5680522464,
+      "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"
+    },
+    {
+      "role": "9B 对照，需要单独的视觉投影器",
+      "path": "ab/vlm9/mmproj-F16.gguf",
+      "repo": "unsloth/Qwen3.5-9B-GGUF",
+      "filename": "mmproj-F16.gguf",
+      "revision": "3885219b6810b007914f3a7950a8d1b469d598a5",
+      "url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/mmproj-F16.gguf",
+      "bytes": 918166080,
+      "sha256": "f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f"
+    }
+  ]
+}
