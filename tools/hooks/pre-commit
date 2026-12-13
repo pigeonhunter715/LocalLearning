@@ -1,0 +1,9 @@
+#!/bin/sh
+# Advisory only. Keep stdout clean for tools that capture the commit ID.
+if git diff --cached --quiet --diff-filter=AM -- 'docs/开发日记.md' &&
+   ! git diff --cached --quiet -- 'learn.py' '*.cmd' 'tools/' 'config/' 'design/schema.sql' \
+       ':(exclude)tools/hooks/' ':(exclude)tools/test_*.py' ':(exclude)tools/*_check.*' ':(exclude)tools/*.md'
+then
+    printf '%s\n' '知映提醒 · 本次提交可能影响功能。请检查 docs/开发日记.md，补记更新内容、验证结果和后续可开发功能。纯格式调整可忽略。' >&2
+fi
+exit 0
