@@ -8,6 +8,7 @@ const e = (v) =>
     (s) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[s],
   )
 const paths = {
+  plus: 'M5 12h14M12 5v14',
   connections:
     'M3 6h8m5 0h5M3 12h3m5 0h10M3 18h10m5 0h3M11 6a2.5 2.5 0 1 0 5 0 2.5 2.5 0 0 0-5 0M6 12a2.5 2.5 0 1 0 5 0 2.5 2.5 0 0 0-5 0M13 18a2.5 2.5 0 1 0 5 0 2.5 2.5 0 0 0-5 0',
   controls: 'M4 5h16v6H4zM4 14h16v5H4zM8 8h1M8 16.5h1',
@@ -40,7 +41,9 @@ const link = (url, txt) =>
 const chip = (s) =>
   `<span class="chip ${/冲突|失败|待核|缺少|中断|重试|已变|待处理/.test(s) ? 'warn' : /取消|中|草稿$|仅线索/.test(s) ? 'grey' : ''}">${e(s)}</span>`
 const fmt = (ms) =>
-  [Math.floor(ms / 60000), Math.floor(ms / 1000) % 60].map((v) => String(v).padStart(2, '0')).join(':')
+  [Math.floor(ms / 60000), Math.floor(ms / 1000) % 60]
+    .map((v) => String(v).padStart(2, '0'))
+    .join(':')
 const empty = (k, title, detail, html = '') =>
   `<div class="empty">${icon(k, 30)}<b>${e(title)}</b><p>${e(detail)}</p>${html}</div>`
 const nav = {
@@ -48,7 +51,7 @@ const nav = {
   jobs: '任务中心',
   library: '资料库',
   cards: '知识卡',
-  connections: '平台管理',
+  connections: '设置中心',
 }
 const names = {
   frames: '画面',
@@ -139,13 +142,14 @@ function bar() {
     item.classList.add('pc-alert')
     item.title = '平台账号即将到期或需要重新授权'
   }
-  $('#title').textContent = route === 'task' ? '学习报告' : route === 'source' ? '资料详情' : nav[route]
+  $('#title').textContent =
+    route === 'task' ? '学习报告' : route === 'source' ? '资料详情' : nav[route]
   $('#scope').innerHTML = ['mine', 'demo']
     .map((k) => btn('scope:' + k, k === 'mine' ? '个人库' : '演示库', scope === k ? 'on' : ''))
     .join('')
   $('#pick').innerHTML = icon('upload', 16) + '导入资料'
   $('#privacy').innerHTML =
-    `<b><i class="dot"></i>本地服务已连接</b><small>${scope === 'mine' ? '已授权 Codex ' + state.shared + ' 张卡' : '演示库与个人库隔离'}</small>${btn('platforms', '运行设置', 'link', 'controls')}<br>${btn('about', '使用与隐私', 'link', 'info')} ${btn('stop', '退出', 'link')}`
+    `<b><i class="dot"></i>本地服务已连接</b><small>${scope === 'mine' ? '已授权 Codex ' + state.shared + ' 张卡' : '演示库与个人库隔离'}</small>${btn('about', '使用与隐私', 'link', 'info')} ${btn('stop', '退出', 'link')}`
 }
 function cover(s, wide = true) {
   return s && !s.released && ['视频', '图片'].includes(s.kind)
@@ -212,7 +216,8 @@ function home() {
    ['jobs', st.history.length, '个学习任务'],
  ]
    .map(
-     ([target, num, txt]) => `<button data-do="${target}"><b>${num}</b><small>${txt}</small></button>`,
+     ([target, num, txt]) =>
+       `<button data-do="${target}"><b>${num}</b><small>${txt}</small></button>`,
    )
    .join('')}</div>
  ${st.contested ? `<div class="notice warn">${st.contested} 张卡片需核对 ${btn('conflicts', '去核对', 'link')}</div>` : ''}</section>
@@ -423,7 +428,7 @@ async function render() {
   bar()
   let output
   if (route === 'home') output = home()
-  if (route === 'connections') output = await connections.loadPanel(param, id)
+  if (route === 'connections') output = await settingsCenter.page(param, id)
   if (route === 'jobs') output = jobs()
   if (route === 'library') output = library(q ? await api('search?q=' + encodeURIComponent(q)) : [])
   if (route === 'task') output = task(await api('task/' + param))
@@ -441,6 +446,7 @@ async function render() {
   }
   if (id !== gen) return
   view.innerHTML = output
+  if (route === 'connections') settingsCenter.mount()
   if (route === 'source') {
     const p = $('#player')
     if (p) p.onerror = () => toast('浏览器无法播放，请检查原文件是否变化及编码支持。')
@@ -449,6 +455,7 @@ async function render() {
 }
 let trail = []
 async function go(dest) {
+  if (!settingsCenter.leave()) return
   if (dest === 'back') {
     dest = trail.pop() || 'home'
   } else if (['source', 'task', 'cards'].includes(dest.split(':')[0]) && dest.includes(':'))
@@ -465,6 +472,8 @@ async function go(dest) {
 async function click(code) {
   const [op, a, b] = code.split(':'),
     i = Number(a)
+  if (op === 'sc') return settingsCenter.action(a, b)
+  if (['scope', 'cache', 'pick', 'stop'].includes(op) && !settingsCenter.leave()) return
   if (op === 'pc') return connections.action(a)
   if (op === 'learnlink') {
     const target = b ? state.history.find((x) => x.id === Number(b))?.goal || '' : draft
@@ -487,7 +496,9 @@ async function click(code) {
         (r) =>
           `<div class="line"><div class="copy"><strong>${e(r.title)}</strong><small>${volume(r.size)} · ${r.state !== 'ready' ? '待完成，保留' : r.reason || (r.expires ? new Date(r.expires * 1000).toLocaleDateString() + ' 到期' : '长期保留')}</small></div>${
             r.sid
-              ? `<select aria-label="保留方式 ${r.sid}" name="file${r.sid}">${Object.entries(policies)
+              ? `<select aria-label="保留方式 ${r.sid}" name="file${r.sid}">${Object.entries(
+                  policies,
+                )
                   .map(
                     ([k, v]) =>
                       `<option value="${k}" ${k === r.policy ? 'selected' : ''}>${v}</option>`,
@@ -509,7 +520,8 @@ async function click(code) {
         for (const r of c.files) {
           const policy = f.get('file' + r.sid)
           if (before !== scope) return
-          if (policy && policy !== r.policy) await api('act', { op: 'retention', id: r.sid, policy })
+          if (policy && policy !== r.policy)
+            await api('act', { op: 'retention', id: r.sid, policy })
         }
         if (before !== scope) return
         if (f.has('sweep')) return run('sweep')
@@ -524,29 +536,6 @@ async function click(code) {
     return
   }
   if (op === 'close') return modal.close()
-  if (op === 'platforms') {
-    const m = state.limits
-    const rows = state.platforms
-      .map((p) => {
-        const labels = [
-          p.search && '自动搜索',
-          p.abstracts && '开放摘要',
-          p.media && '开放视频',
-          p.links && '链接导入',
-          p.direct && '指定链接学习',
-          p.shortcut && '网页入口',
-          p.needs_key && '自动检索缺少密钥',
-        ].filter(Boolean)
-        return `<div class="line"><div class="copy"><strong>${e(p.name)}</strong><small>${e(labels.join(' · '))}</small></div>${chip(p.search ? '可检索' : '手动')}</div>`
-      })
-      .join('')
-    return show(
-      '平台与运行设置',
-      `<p class="sub">按当前配置显示，不代表平台实时可用性。</p>${rows}<hr><h3>任务限制</h3><p>每次最多 ${m.candidates} 条候选，视频不超过 ${state.clipMB} MB、${m.duration / 60} 分钟。长视频每 ${m.chapter / 60} 分钟一章，每章默认抽样 ${m.samples} 组画面。队列最多等待 ${m.pending} 项，单项时限 ${m.timeout} 秒。</p><small>优先使用 CUDA 的显存阈值为 ${m.cuda} MiB。配置在 config/runtime.toml，可用 runtime.local.toml 覆盖，重启后生效。</small>`,
-      '知道了',
-      () => {},
-    )
-  }
   if (op === 'about')
     return show(
       '使用与隐私',
@@ -689,7 +678,8 @@ document.addEventListener('input', (ev) => {
   if (ev.target.id === 'goal') draft = ev.target.value
 })
 document.addEventListener('keydown', (ev) => {
-  if (ev.target.id === 'query' && ev.key === 'Enter') click('search').catch((err) => toast(err.message))
+  if (ev.target.id === 'query' && ev.key === 'Enter')
+    click('search').catch((err) => toast(err.message))
 })
 document.addEventListener('change', (ev) => {
   if (ev.target.id === 'kind')
@@ -700,7 +690,8 @@ document.addEventListener('change', (ev) => {
 })
 let polling = false
 setInterval(async () => {
-  if (polling || !state || modal.open || !['home', 'jobs'].includes(route) || document.hidden) return
+  if (polling || !state || modal.open || !['home', 'jobs'].includes(route) || document.hidden)
+    return
   if (
     route === 'home' &&
     (!state.jobs.some((j) => ['等待中', '运行中'].includes(j.state)) ||

@@ -98,12 +98,27 @@ def save(code, *, expected=None, **changes):
         db.execute("UPDATE preference SET " + fields + " WHERE code=?", (*changes.values(), code))
 
 
+def allowed(code):
+    if code.startswith("custom_"):
+        return SETTINGS.search.allow_custom
+    return code in SETTINGS.search.enabled
+
+
 def active(code):
-    return code in SETTINGS.search.enabled and bool(read(code)["enabled"])
+    if not allowed(code):
+        return False
+    if code.startswith("custom_"):
+        row = read(code)
+        return bool(row["enabled"] and row["automatic"] is not None)
+    return bool(read(code)["enabled"])
 
 
 def automatic(code, row):
-    return bool(row["automatic"]) if row["automatic"] is not None else code != "bili"
+    return (
+        bool(row["automatic"])
+        if row["automatic"] is not None
+        else code != "bili" and not code.startswith("custom_")
+    )
 
 
 def key_source(row):

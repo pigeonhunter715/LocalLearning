@@ -13,7 +13,7 @@ from settings import SETTINGS
 
 from . import vault
 from .archive import clip_license, seconds
-from .transport import CAP, api, clean, link_ok
+from .transport import api, clean, link_ok
 
 DOMAINS = {
     "bili": ("bilibili.com", "hdslb.com", "bilivideo.com", "bilivideo.cn"),
@@ -127,7 +127,9 @@ def archive_tracks(c):
             if not 2 <= duration <= SETTINGS.search.max_clip_seconds:
                 continue
             lengths.append(duration)
-        if int(f["size"]) > CAP or (kind == "subtitle" and int(f["size"]) > 8_000_000):
+        if int(f["size"]) > SETTINGS.search.max_clip_bytes or (
+            kind == "subtitle" and int(f["size"]) > 8_000_000
+        ):
             continue
         found.append(
             Track(
@@ -252,7 +254,7 @@ def public_tracks(c):
         size = int(f.get("filesize") or 0)
         if kind == "audio" and f.get("acodec") == "none":
             continue
-        if not 0 <= size <= CAP or int(f.get("height") or 0) > 1080:
+        if not 0 <= size <= SETTINGS.search.max_clip_bytes or int(f.get("height") or 0) > 1080:
             continue
         found.append(
             Track(
@@ -290,8 +292,8 @@ def inspect(c):
             lang = 0 if re.search(r"zh|chi|zho", t.lang) else 1 if "en" in t.lang else 2
             return (lang, t.auto, t.ext not in ("json3", "json", "srt"))
         if t.kind == "audio":
-            return (t.ext not in ("m4a", "mp3"), t.size or CAP)
-        return (t.silent, t.ext != "mp4", abs(t.height - 720), t.size or CAP)
+            return (t.ext not in ("m4a", "mp3"), t.size or SETTINGS.search.max_clip_bytes)
+        return (t.silent, t.ext != "mp4", abs(t.height - 720), t.size or SETTINGS.search.max_clip_bytes)
 
     return round(duration * 1000), {
         k: sorted([t for t in tracks if t.kind == k], key=rank) for k in ("subtitle", "audio", "video")

@@ -16,13 +16,15 @@ from urllib.parse import unquote, urlsplit
 
 import desk_queue as tasks
 import media_cache
+import preferences
 import uvicorn
-from discovery import CAP, LABELS, link_ok, shortcuts
+from discovery import link_ok, shortcuts
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from library import ROOT, connect, correct, fingerprint, search
-from model_keys import KEYS
+from model_keys import ModelKeys
 from platforms import accounts, capabilities, manager, tracks
+from platforms import label as platform_label
 from settings import HOME, SETTINGS
 from study import attach, fresh, init, latest_failure, load
 from synthesis import get_rows
@@ -33,6 +35,7 @@ KEY = secrets.token_urlsafe(32)
 PORT = 18136
 config = HOME / "data/desktop-session.json"
 stop = threading.Event()
+maintenance = threading.Lock()
 
 
 @contextlib.asynccontextmanager
@@ -103,7 +106,15 @@ def home():
 
 @app.get("/ui/{name}")
 def static(name: str):
-    if name not in ("desk.css", "desk.js", "platforms.js", "platforms.css", "mountain.svg"):
+    if name not in (
+        "desk.css",
+        "desk.js",
+        "platforms.js",
+        "platforms.css",
+        "settings.js",
+        "settings.css",
+        "mountain.svg",
+    ):
         raise HTTPException(404)
     return FileResponse(
         UI / name,
@@ -140,7 +151,7 @@ def sources(db):
         """SELECT s.id,s.title,s.canonical_uri,count(*) AS total,max(a.end_ms) AS ms,
                 max(a.fingerprint=?) AS deep, substr(s.retrieved_at,1,10) AS date
                 FROM source s JOIN active_segment a ON a.source_id=s.id GROUP BY s.id ORDER BY s.id DESC""",
-        (KEYS.deep + "-rhythm",),
+        (ModelKeys.from_config(SETTINGS.models).deep + "-rhythm",),
     ):
         v = dict(r)
         v["kind"] = media_type(v.pop("canonical_uri"))
@@ -186,7 +197,7 @@ def overview(db, scope):
         **totals,
         platform_warnings=manager.warnings(),
         platforms=capabilities(),
-        clipMB=CAP / 1000000,
+        clipMB=SETTINGS.search.max_clip_bytes / 1000000,
         limits={
             "timeout": SETTINGS.queue.job_timeout,
             "pending": SETTINGS.queue.max_pending,
@@ -207,6 +218,41 @@ def platform_status():
 @app.post("/api/platforms")
 def platform_action(body: dict):
     return manager.act(body, PORT)
+
+
+@app.get("/api/settings")
+def read_settings(group: str):
+    return preferences.read(tasks.FOLDER.parent, group)
+
+
+@contextlib.contextmanager
+def exclusive():
+    if not maintenance.acquire(blocking=False):
+        raise ValueError("另一个操作正在进行，请稍后重试。")
+    try:
+        yield
+    finally:
+        maintenance.release()
+
+
+@app.post("/api/settings")
+def update_settings(body: dict):
+    import backup
+    from jobs_protocol import compute_lock
+
+    home = tasks.FOLDER.parent
+    with exclusive():
+        with tasks.queue() as db:
+            if db.execute("SELECT 1 FROM work WHERE state IN ('运行中','等待中') LIMIT 1").fetchone():
+                raise ValueError("请等待两个资料库中的任务都结束后再修改设置或备份。")
+        try:
+            with compute_lock(tasks.FOLDER):
+                if body.get("op") == "backup":
+                    target = backup.snapshot(home, locked_desktop=True)
+                    return dict(message="已完成备份并校验文件和数据库。", path=str(target))
+                return preferences.save(home, body)
+        except (OSError, RuntimeError, sqlite3.Error) as exc:
+            raise ValueError("请检查是否有任务占用、磁盘空间或目录权限。") from exc
 
 
 @app.get("/oauth/result")
@@ -288,7 +334,7 @@ def detail(scope: str, mid: int):
                 dict(
                     title=c["title"],
                     url=c["url"],
-                    provider=LABELS.get(c["provider"], c["provider"]),
+                    provider=platform_label(c["provider"]),
                     learnable=tracks.supported(c["provider"]),
                     reason=c["reason"],
                     state=c["status"],
@@ -313,7 +359,7 @@ def origin(scope: str, sid: int):
                     """SELECT a.id,a.kind,a.body,a.locator,a.start_ms,a.end_ms,a.extractor,
             a.fingerprint LIKE ? AS deep FROM active_segment a WHERE a.source_id=?
             ORDER BY a.start_ms,a.id""",
-                    (KEYS.deep + "-%", sid),
+                    (ModelKeys.from_config(SETTINGS.models).deep + "-%", sid),
                 ),
             )
         )
@@ -400,7 +446,7 @@ def media(scope: str, sid: int, part: str):
 @app.post("/api/act")
 def act(scope: str, body: dict):
     op = body.get("op")
-    with session(scope) as db:
+    with exclusive(), session(scope) as db:
         if op == "stop":
             if any(x["state"] in ("运行中", "等待中") for k in ("mine", "demo") for x in tasks.jobs(k)):
                 raise ValueError("仍有任务在处理或等待，请完成任务后再退出。")

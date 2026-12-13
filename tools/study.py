@@ -8,10 +8,10 @@ import time
 from types import SimpleNamespace
 
 import chapters
-from discovery import CAP, LABELS, clean, discover
+from discovery import CAP, clean, discover
 from jobs_protocol import emit
 from library import fresh, terms
-from platforms import ALL, capabilities, media_for
+from platforms import ALL, capabilities, label, media_for
 from settings import HOME, SETTINGS
 from storage import migrate as init
 from storage import write
@@ -172,7 +172,7 @@ def remember(db, c, access, body=""):
             c["title"],
             group,
             access,
-            f"{LABELS[c['provider']]} · {c['license']} · {c['author']}",
+            f"{label(c['provider'])} · {c['license']} · {c['author']}",
         ),
     )
     sid = db.execute(
@@ -213,7 +213,8 @@ def record_candidates(db, st, items):
             body = c.pop("abstract", "")
             c["status"] = "仅线索"
             keep = bool(
-                ALL[c["provider"]].abstracts
+                c["provider"] in ALL
+                and ALL[c["provider"]].abstracts
                 and body
                 and c["match"] >= 0.50
                 and papers < 2

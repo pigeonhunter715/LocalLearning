@@ -6,15 +6,16 @@ import time
 
 from settings import SETTINGS
 
-from . import ALL, accounts, tracks, vault
+from . import ALL, PLUGINS, accounts, custom, providers, tracks, vault
 
 FEATURED = ("youtube", "bili")
 
 
-def describe(code, port):
-    p = ALL[code]
+def describe(code, port, items=None):
+    items = custom.entries() if items is None else items
+    p = custom.adapter(code, items[code]) if code in items else ALL[code]
     row = vault.read(code)
-    allowed = code in SETTINGS.search.enabled
+    allowed = vault.allowed(code)
     enabled = allowed and bool(row["enabled"])
     configured = p.configured()
     automatic = vault.automatic(code, row)
@@ -27,7 +28,13 @@ def describe(code, port):
         searchable=bool(p.search),
         ready=enabled and p.ready(),
         configured=configured,
-        direct=bool(p.parse and code in tracks.HANDLERS),
+        direct=bool(p.parse and code in tracks.HANDLERS and code in tracks.DOMAINS),
+        links=bool(p.parse),
+        abstracts=p.abstracts,
+        media=bool(p.media),
+        plugin=p in PLUGINS,
+        spec=items.get(code),
+        revision=custom.revision(items[code]) if code in items else None,
         shortcut=p.shortcut("") if p.shortcut else None,
         key=vault.key_source(row) if code == "youtube" else "",
         login=code in FEATURED,
@@ -70,17 +77,28 @@ def warnings():
 
 
 def overview(port):
-    order = list(FEATURED) + [k for k in ALL if k not in FEATURED]
+    items = custom.entries()
+    order = list(FEATURED) + [k for k in ALL if k not in FEATURED] + list(items)
     return dict(
-        items=[describe(k, port) for k in order if k in ALL],
+        items=[describe(k, port, items) for k in order if k in ALL or k in items],
+        custom=SETTINGS.search.allow_custom,
         tools={name: bool(shutil.which(name)) for name in ("yt-dlp", "ffmpeg", "ffprobe")},
     )
 
 
-def diagnose(code, kind, url):
-    provider = ALL[code]
+def diagnose(code, kind, url, provider=None):
+    provider = provider or providers()[code]
     if not vault.active(code):
         raise ValueError("请先启用平台")
+    if kind == "link" and provider.parse:
+        from urllib.parse import urlsplit
+
+        from .transport import link_ok
+
+        parsed = provider.parse(urlsplit(url)) if isinstance(url, str) and link_ok(url) else None
+        if not parsed:
+            raise ValueError("未匹配当前平台的链接规则。")
+        return dict(message="已识别候选链接 · " + parsed[1])
     if kind == "search" and provider.search:
         if not provider.configured():
             raise ValueError("请先保存 API 密钥或连接 YouTube 账号。")
@@ -109,13 +127,21 @@ def diagnose(code, kind, url):
 
 
 def act(body, port):
+    if body.get("op") in ("save_custom", "remove_custom"):
+        if not SETTINGS.search.allow_custom:
+            raise ValueError("本机配置已关闭自定义来源。")
+        return custom.change(body, ALL)
     code = body.get("code")
-    if not isinstance(code, str) or code not in ALL:
+    items = custom.entries()
+    available = providers(items)
+    if not isinstance(code, str) or code not in available:
         raise ValueError("未知平台")
     op = body.get("op")
+    if code in items:
+        custom.check_revision(items, code, body.get("revision"))
     if op == "test":
         try:
-            result = diagnose(code, body.get("kind"), body.get("url", ""))
+            result = diagnose(code, body.get("kind"), body.get("url", ""), available[code])
             return {"ok": True, **result}
         except accounts.Reconnect as exc:
             return dict(ok=False, message=str(exc)[:190], recheck=True)
@@ -125,13 +151,16 @@ def act(body, port):
             return dict(ok=False, message="未能读取平台响应，请稍后再试。")
     if op in ("enabled", "automatic"):
         value = body.get("value")
-        if type(value) is not bool or code not in SETTINGS.search.enabled:
+        if type(value) is not bool or not vault.allowed(code):
             raise ValueError("无效设置或平台被本机配置禁用。")
-        if op == "automatic" and (not vault.active(code) or not ALL[code].search):
+        if op == "automatic" and (not vault.active(code) or not available[code].search):
             raise ValueError("平台未启用或不支持自动检索。")
         if op == "enabled" and not value:
             accounts.cancel(code)
-        vault.save(code, **{op: value})
+        if code in items:
+            custom.switch(code, body["revision"], op, value)
+        else:
+            vault.save(code, **{op: value})
     elif code == "youtube" and op == "key":
         key = body.get("key", "")
         if not isinstance(key, str) or not re.fullmatch("[A-Za-z0-9_-]{20,160}", key.strip()):

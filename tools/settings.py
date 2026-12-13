@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import os
 import tomllib
@@ -13,13 +14,24 @@ ROOT = Path(__file__).resolve().parents[1]
 HOME = Path(os.environ.get("ZHIYING_HOME", ROOT)).resolve()
 
 
-def load(config_dir: Path):
+def overrides(home: Path):
+    path = home / "config/workbench.local.json"
+    if not path.exists():
+        return {}
+    if path.resolve() != path.absolute():
+        raise ValueError("工作台配置路径无效。")
+    data = json.loads(path.read_text(encoding="utf8"))
+    if not isinstance(data, dict):
+        raise ValueError("工作台本机配置无效。")
+    return data
+
+
+def load(config_dir: Path, visual=None):
     with (config_dir / "runtime.toml").open("rb") as f:
         data = tomllib.load(f)
     local = config_dir / "runtime.local.toml"
-    if local.is_file():
-        with local.open("rb") as f:
-            changes = tomllib.load(f)
+    manual = tomllib.loads(local.read_text(encoding="utf8")) if local.is_file() else {}
+    for changes in (manual, visual or {}):
         for section, items in changes.items():
             if (
                 section not in data
@@ -33,7 +45,7 @@ def load(config_dir: Path):
             data[section].update(items)
     for name, section in data.items():
         for key, val in section.items():
-            if isinstance(val, (int, float)) and (not math.isfinite(val) or val <= 0):
+            if type(val) in (int, float) and (not math.isfinite(val) or val <= 0):
                 raise ValueError(f"配置必须为正数 {name}.{key}")
             if isinstance(val, str) and not val.strip():
                 raise ValueError(f"配置不能为空 {name}.{key}")
@@ -56,4 +68,4 @@ def load(config_dir: Path):
     return SimpleNamespace(**{k: SimpleNamespace(**v) for k, v in data.items()})
 
 
-SETTINGS = load(ROOT / "config")
+SETTINGS = load(ROOT / "config", overrides(HOME))

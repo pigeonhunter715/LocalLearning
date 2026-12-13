@@ -22,7 +22,7 @@ const connections = (() => {
   }
   const logo = (p) =>
     `<span aria-hidden="true" class="platform-logo logo-${e(p.code)}">${marks[p.code] ? `<svg viewBox="0 0 24 24">${marks[p.code]}</svg>` : icon('paper', 24)}</span>`
-  const labels = { account: '验证账号', media: '检测轨道', search: '测试搜索' }
+  const labels = { link: '验证链接', account: '验证账号', media: '检测轨道', search: '测试搜索' }
   const results = new Map(),
     flows = new Map()
   let current = null,
@@ -77,6 +77,8 @@ const connections = (() => {
      <div id="pc-account">${result(p, 'account')}</div></div>`
   }
   function settings(p) {
+    if (!p.searchable)
+      return '<div class="pc-block pc-info"><h3>手动收集候选</h3><p>在联网学习报告中选择「补充视频链接」。此来源尚未配置自动搜索接口。</p></div>'
     const youtube = p.code === 'youtube'
     const local = p.key === 'local'
     const prompt = youtube
@@ -87,7 +89,9 @@ const connections = (() => {
           : '保存 API 密钥或连接账号后可用。'
       : p.code === 'bili'
         ? '开启后，联网学习会发送一个公开主题词，最多返回 8 条线索。'
-        : '联网学习时，向此平台发送公开主题词。'
+        : p.spec
+          ? '每次联网学习最多发送一个公开主题词至 ' + e(new URL(p.spec.api).hostname)
+          : '联网学习时，向此平台发送公开主题词。'
     const keyState = local ? '本机已保存' : p.key ? '来自环境变量' : '未配置'
     return `<div class="pc-block pc-line"><div class="pc-info"><h3>自动搜索 ${!p.configured ? badge('待配置', 'amber') : badge(p.ready ? '已开启' : '已关闭', p.ready ? 'green' : 'neutral')}</h3><p>${prompt}</p></div>
     ${toggle(p, 'automatic', '自动搜索', !p.searchable || !p.configured)}</div>
@@ -95,9 +99,11 @@ const connections = (() => {
     ${p.login ? account(p) : ''}`
   }
   function tests(p, tools) {
+    if (!p.searchable && !p.direct && !p.spec) return ''
     const sample = p.code === 'bili' ? '延时摄影' : 'timelapse'
     const missing = Object.keys(tools).filter((k) => !tools[k])
     return `<section class="panel pc-tests"><div class="between"><h2>连接测试</h2>${p.direct ? badge(missing.length ? '缺少 ' + missing.join('、') : '本机工具就绪', missing.length ? 'amber' : 'green') : ''}</div>
+    ${p.spec ? `<div class="pc-block"><div class="pc-info"><h3>候选链接</h3><p>仅在本机验证链接规则，不访问网站。</p></div><div class="pc-url"><input id="pc-link-url" aria-label="待验证的候选链接" type="url" maxlength="2000" placeholder="${e(p.spec.link.replace('{id}', '123456'))}">${tool('link', labels.link, 'outline', 'check')}</div><div id="pc-link">${result(p, 'link')}</div></div>` : ''}
     ${p.searchable ? `<div class="pc-block"><div class="pc-line"><div class="pc-info"><h3>搜索接口</h3><p>用「${sample}」试搜一次${p.code === 'youtube' ? '，会使用项目配额' : ''}。不会创建任务。</p></div>${tool('search', labels.search, 'outline', 'search')}</div><div id="pc-search">${result(p, 'search')}</div></div>` : ''}
     ${
       p.direct
@@ -123,19 +129,37 @@ const connections = (() => {
           : '搜索待配置'
       : '已停用'
     return `<div class="pc-shell">
-    <div class="pc-intro"><span>管理联网学习使用的来源。设置在这台电脑的两个资料库中通用。</span>${btn('platforms', '运行设置', 'link', 'controls')}</div>
+    <div class="pc-intro"><span>管理联网学习使用的来源。设置在这台电脑的两个资料库中通用。</span>${btn('sc:add', '添加平台', 'primary', 'plus')}</div>
     <div class="pc-layout"><div class="panel pc-list"><div class="between"><h2>内容来源</h2><small>启用 ${total} / ${list.length}</small></div>
-    <div class="pc-choices">${list.map((x) => `<button type="button" data-do="connections:${e(x.code)}" aria-current="${p.code === x.code}" class="pc-choice">${logo(x)}<span><b>${e(x.name)}</b><small>${e(!x.enabled ? '已停用' : state.platform_warnings?.includes(x.code) ? '请检查账号授权' : titles[x.code] || '公开内容')}</small></span><i class="pc-light ${!x.enabled ? '' : x.ready ? 'ready' : x.configured ? 'manual' : 'setup'}" title="${!x.enabled ? '已停用' : x.ready ? '自动搜索' : x.configured ? '手动使用' : '等待配置'}"></i></button>`).join('')}</div>
+    <div class="pc-choices">${list.map((x) => `<button type="button" data-do="connections:${e(x.code)}" aria-current="${p.code === x.code}" class="pc-choice">${logo(x)}<span><b>${e(x.name)}</b><small>${e(!x.enabled ? '已停用' : state.platform_warnings?.includes(x.code) ? '请检查账号授权' : titles[x.code] || (x.spec ? '自定义来源' : '扩展插件'))}</small></span><i class="pc-light ${!x.enabled ? '' : x.ready ? 'ready' : x.configured ? 'manual' : 'setup'}" title="${!x.enabled ? '已停用' : x.ready ? '自动搜索' : x.configured ? '手动使用' : '等待配置'}"></i></button>`).join('')}</div>
     <div class="pc-note">${icon('lock', 16)}<span>凭据由 Windows 加密保存，不进入知识库或备份。</span></div></div>
     <div class="pc-main"><section class="panel pc-config">
       <div class="pc-head">${logo(p)}<div><h2>${e(p.name)}</h2><small>${status}${p.direct ? '　·　指定链接' : ''} ${p.shortcut && p.enabled ? '　' + link(p.shortcut, '网页搜索') : ''}</small></div>
       <div class="pc-state">${p.enabled ? '已启用' : '已停用'}${toggle(p, 'enabled', '启用平台', !p.allowed)}</div></div>
+      <div class="pc-caps">${[
+        p.searchable && '自动搜索',
+        p.shortcut && '网页搜索',
+        p.links && '链接识别',
+        p.login && '账号授权',
+        p.abstracts && '开放摘要',
+        p.media && '开放媒体',
+        p.direct && '字幕',
+        p.direct && '音频',
+        p.direct && '视频',
+      ]
+        .filter(Boolean)
+        .map((t) => badge(t, 'neutral'))
+        .join('')}</div>
+      ${p.spec ? `<div class="pc-block pc-info"><h3>自定义平台</h3><p>${e(p.spec.link)}</p><div class="buttons">${btn('sc:edit:' + p.code, '编辑模板', 'link')}${tool('export', '导出 JSON', 'link')}${tool('remove', '移除平台', 'pc-remove')}</div></div>` : ''}
       ${p.enabled ? settings(p) : `<div class="pc-block pc-info"><p>${inactive}</p><div class="buttons">${p.key === 'local' ? tool('clear_key', '移除本机密钥', 'pc-remove') : ''}${p.account ? tool('forget', '断开账号', 'pc-remove') : ''}</div></div>`}</section>
       ${p.enabled ? tests(p, data.tools) : ''}</div></div></div>`
   }
   async function loadPanel(code, id) {
     const data = await api('platforms')
     if (id !== gen) return ''
+    const changed = data.items.find((x) => x.code === code)
+    if (changed?.spec && current?.code === code && current.revision !== changed.revision)
+      for (const k of Object.keys(labels)) results.delete(testId(code, k))
     const html = screen(data, code)
     clearTimeout(timer)
     if (current.flow?.waiting) {
@@ -161,7 +185,7 @@ const connections = (() => {
     return html
   }
   async function operate(p, op, fields = {}) {
-    const result = await api('platforms', { op, code: p.code, ...fields })
+    const result = await api('platforms', { op, code: p.code, revision: p.revision, ...fields })
     if (op !== 'begin') flows.delete(p.code)
     for (const kind of Object.keys(labels)) results.delete(testId(p.code, kind))
     if (route === 'connections' && current.code === p.code) {
@@ -219,9 +243,9 @@ const connections = (() => {
       }
   }
   async function test(p, kind) {
-    const input = $('#pc-url'),
-      url = kind === 'media' ? input.value.trim() : ''
-    if (kind === 'media' && !url) {
+    const input = kind === 'link' ? $('#pc-link-url') : kind === 'media' ? $('#pc-url') : null,
+      url = input?.value.trim() || ''
+    if (input && !url) {
       input.focus()
       return toast('请先粘贴要检测的视频链接。')
     }
@@ -235,7 +259,7 @@ const connections = (() => {
     target.innerHTML = result(p, kind)
     let value
     try {
-      value = await api('platforms', { op: 'test', code: p.code, kind, url })
+      value = await api('platforms', { op: 'test', code: p.code, revision: p.revision, kind, url })
     } catch (err) {
       value = { ok: false, message: err.message }
     }
@@ -251,6 +275,12 @@ const connections = (() => {
     }
   }
   document.addEventListener('input', (ev) => {
+    if (ev.target.id === 'pc-link-url' && current) {
+      results.delete(testId(current.code, 'link'))
+      $('#pc-link').replaceChildren()
+      $('[data-do="pc:link"]').disabled = false
+      return
+    }
     if (ev.target.id !== 'pc-url' || !current) return
     results.delete(testId(current.code, 'media'))
     $('#pc-media').replaceChildren()
@@ -258,6 +288,27 @@ const connections = (() => {
   })
   async function action(op) {
     const p = current
+    if (op === 'export') {
+      const a = document.createElement('a')
+      a.download = p.name + '.json'
+      a.href = URL.createObjectURL(
+        new Blob([JSON.stringify(p.spec, null, 2)], { type: 'application/json' }),
+      )
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000)
+      return
+    }
+    if (op === 'remove')
+      return show(
+        '移除 ' + p.name + '？',
+        '<p>将移除本机的链接模板和搜索配置。已有任务、候选和知识卡保留。</p>',
+        '移除平台',
+        async () => {
+          await api('platforms', { op: 'remove_custom', code: p.code, revision: p.revision })
+          await go('connections')
+          toast('已移除自定义平台')
+        },
+      )
     if (op in labels) return test(p, op)
     if (op === 'login') return login(p)
     if (op === 'key')

@@ -8,6 +8,7 @@ job_timeout = 21600
 shutdown_grace = 8
 
 [search]
+allow_custom = true
 max_candidates = 60
 max_clip_bytes = 2000000000
 max_clip_seconds = 10800

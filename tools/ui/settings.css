@@ -1,0 +1,285 @@
+.sc-shell {
+  max-width: 1160px;
+}
+.sc-tabs,
+.sc-save,
+.sc-row,
+.sc-backup,
+.sc-file,
+.pc-caps {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.sc-tabs {
+  border-bottom: 1px solid #d5e3de;
+  gap: 22px;
+  margin: -9px 0 22px;
+}
+.sc-tabs button {
+  border-radius: 0;
+  padding: 10px 5px 13px;
+  color: var(--muted);
+  border-bottom: 3px solid transparent;
+}
+.sc-tabs button[aria-pressed='true'] {
+  color: var(--green);
+  font-weight: 600;
+  border-color: var(--green);
+}
+.sc-shell .pc-intro {
+  margin: 0 0 15px;
+}
+.sc-shell .pc-choice,
+.sc-shell .pc-choice span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.sc-shell .pc-choice .platform-logo {
+  flex-shrink: 0;
+}
+.sc-shell .pc-head > div {
+  min-width: 0;
+}
+.pc-caps {
+  border-top: 1px solid #e8efeb;
+  padding: 14px 0;
+  gap: 6px;
+}
+.pc-caps .pc-badge {
+  font-size: 12px;
+}
+.sc-panels,
+.sc-fields,
+.sc-grid,
+.sc-field,
+.sc-add-grid {
+  display: grid;
+  min-width: 0;
+  gap: 17px;
+}
+.sc-fields {
+  gap: 12px;
+}
+.sc-fields small,
+.sc-field small {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.sc-fields > small {
+  margin-top: -8px;
+}
+.sc-field {
+  gap: 6px;
+  align-content: start;
+  font-size: 14px;
+}
+.sc-field > span:first-child {
+  font-weight: 500;
+}
+.sc-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
+  gap: 20px 28px;
+  margin-top: 20px;
+}
+.sc-field select,
+.sc-field input,
+.sc-control {
+  border: 1px solid #ceded8;
+  background: #fbfdfc;
+  border-radius: 9px;
+  width: 100%;
+  padding: 10px 12px;
+  min-width: 0;
+  max-width: 100%;
+  outline-color: var(--green);
+  font-size: 14px;
+}
+.sc-field select {
+  text-overflow: ellipsis;
+}
+.sc-models {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.sc-field .sc-control {
+  display: flex;
+  align-items: center;
+  padding: 0 12px 0 0;
+}
+.sc-control input {
+  border: none;
+  background: none;
+  flex: 1;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  font-size: 16px;
+}
+.sc-control small {
+  margin: 0;
+}
+.sc-panels p,
+.sc-add p,
+.sc-custom p,
+.sc-path {
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 6px;
+}
+.sc-save {
+  justify-content: space-between;
+  margin-bottom: 5px;
+}
+.sc-save small {
+  flex: 1;
+  min-width: min(210px, 100%);
+}
+.sc-save .buttons {
+  margin-left: auto;
+}
+.sc-error {
+  color: #ab402b;
+  font-weight: 600;
+}
+.sc-disk progress {
+  width: 100%;
+  height: 10px;
+  accent-color: var(--green);
+  margin: 16px 0 6px;
+}
+.sc-backup,
+.sc-row {
+  border-top: 1px solid #e8efeb;
+  justify-content: space-between;
+  padding-top: 15px;
+  margin-top: 15px;
+}
+.sc-backup small,
+.sc-empty,
+.sc-row small {
+  display: block;
+  margin-top: 4px;
+}
+#sc-backup-result:not(:empty),
+.sc-example:not(:empty) {
+  padding: 11px 14px;
+  border-radius: 9px;
+  font-size: 13px;
+  margin-top: 16px;
+  background: var(--wash);
+  color: var(--green);
+}
+.sc-add-grid {
+  grid-template-columns: 1.1fr 1fr;
+  align-items: start;
+  margin-top: 17px;
+}
+.sc-add .buttons,
+.sc-add p + button,
+.sc-empty {
+  margin-top: 16px;
+}
+.sc-built .sc-row {
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.sc-row b {
+  font-weight: 600;
+}
+.sc-add details,
+.sc-custom details {
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.sc-shell summary {
+  color: var(--green);
+  cursor: pointer;
+  font-weight: 500;
+}
+.sc-custom {
+  max-width: 780px;
+}
+.sc-custom > p,
+.sc-custom details p {
+  margin-bottom: 17px;
+}
+.sc-custom details p {
+  margin-top: 12px;
+}
+.sc-custom .sc-save {
+  margin-top: 21px;
+}
+.sc-file {
+  font-size: 13px;
+  color: var(--green);
+  cursor: pointer;
+  position: relative;
+  gap: 6px;
+}
+.sc-file input {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  left: 0;
+}
+.sc-file:focus-within {
+  outline: 2px solid var(--green);
+}
+@media (max-width: 880px) {
+  .sc-add-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sc-tabs {
+    gap: 10px;
+  }
+}
+@media (max-width: 650px) {
+  .sc-models {
+    grid-template-columns: 1fr;
+  }
+  .sc-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+    margin-bottom: 15px;
+    border: 0;
+  }
+  .sc-tabs button {
+    padding: 8px 2px;
+    font-size: 13px;
+    border: 0;
+    border-radius: 8px;
+  }
+  .sc-tabs button[aria-pressed='true'] {
+    background: #dfeee8;
+  }
+  .sc-grid {
+    gap: 14px;
+  }
+  .sc-add-grid {
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .sc-row {
+    font-size: 13px;
+  }
+  .sc-row button,
+  .sc-shell .pc-intro button {
+    padding: 8px 9px;
+    font-size: 12px;
+  }
+  .sc-built .sc-row > div {
+    min-width: 130px;
+    flex: 1;
+  }
+  body[data-page='connections'] header .actions {
+    display: flex;
+  }
+  body[data-page='connections'] header #pick {
+    display: none;
+  }
+}

@@ -50,9 +50,9 @@ def check(path):
     return manifest
 
 
-def snapshot(root=ROOT):
+def snapshot(root=ROOT, *, locked_desktop=False):
     source = root / "data"
-    if (source / "desktop-session.json").exists():
+    if not locked_desktop and (source / "desktop-session.json").exists():
         raise RuntimeError("请退出工作台并等命令行任务完成后备份。")
     target = root / "backups" / datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     target.mkdir(parents=True)
