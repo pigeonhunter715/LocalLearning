@@ -182,6 +182,8 @@ def overview(db, scope):
             "pending": SETTINGS.queue.max_pending,
             "candidates": SETTINGS.search.max_candidates,
             "duration": SETTINGS.search.max_clip_seconds,
+            "chapter": SETTINGS.chapters.seconds,
+            "samples": SETTINGS.chapters.visual_groups,
             "cuda": SETTINGS.models.cuda_min_mib,
         },
     )

@@ -30,12 +30,28 @@ def render(db, st, demo=False):
     groups = len(set(a["independence_group"] for a in rows))
     cols = []
     if data:
-        for j, n in enumerate(data["notes"], 1):
+
+        def add_note(j, n):
             cites = " ".join(f'<a class="cite" href="#s{v}">证据 {v}</a>' for v in n["ids"])
             cites += f" <small>· {n.get('source_count', 1)} 个来源组</small>"
             cols.append(
                 f'<div class="line"><b>{j:02d}</b><div>{e(n["text"])}<div>{cites}</div></div></div>'
             )
+
+        if data.get("chapters"):
+            cols.append("<h3>全片提要</h3>")
+            for j, n in enumerate(data["overview"], 1):
+                add_note(j, n)
+            cols.append("<h3>分章笔记</h3>")
+            for c in data["chapters"]:
+                cols.append(f"<h4>{e(c['label'])}</h4>")
+                if not c["size"]:
+                    cols.append('<p class="warn">缺少证据，未覆盖</p>')
+                for j in range(c["offset"], c["offset"] + c["size"]):
+                    add_note(j + 1, data["notes"][j])
+        else:
+            for j, n in enumerate(data["notes"], 1):
+                add_note(j, n)
         for pair in data.get("checks", []):
             cols.append("<h3>跨来源对照 · " + e(pair["relation"]) + "（待复核）</h3>")
             for i, quote in zip(pair["ids"], pair["quotes"]):

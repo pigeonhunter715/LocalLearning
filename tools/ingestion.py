@@ -4,11 +4,12 @@ import gc
 import hashlib
 import json
 import re
-import subprocess
 
+import timeline
 from library import fingerprint, imported, passages, reusable_audio, store
 from model_keys import KEYS
 from settings import HOME, SETTINGS
+from storage import write
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 
@@ -23,7 +24,7 @@ def timed(kind, a, b, text, name):
     return (kind, stamp(a) + " – " + stamp(b), a, b, text, name)
 
 
-def media(p, args, cached_speech=(), cache=None):
+def media(p, args, cached_speech=(), cache=None, info=None):
     import cv2
     import numpy as np
     from engines import asr, frames, ocr, scenes, vad
@@ -49,47 +50,46 @@ def media(p, args, cached_speech=(), cache=None):
                 if desc:
                     yield ("passage", "画面描述 · 待核实", None, None, desc, KEYS.vision)
         return
-    st = json.loads(
-        subprocess.check_output(
-            [
-                "ffprobe",
-                "-v",
-                "error",
-                "-show_entries",
-                "stream=codec_type:stream_disposition=attached_pic",
-                "-of",
-                "json",
-                str(p),
-            ]
-        )
-    )["streams"]
+    st, duration = info or timeline.probe(p)
+    long = duration > timeline.SPAN
     if cached_speech:
         yield from cached_speech
     elif not args.skip_audio and any(v["codec_type"] == "audio" for v in st):
         print("语音分段与转写…", flush=True)
-        model = None
-        for a, b, audio in vad(p):
-            if model is None:
-                require_memory(SETTINGS.models.asr_ram_mib)
-                model = asr()
-            text = model(audio)
-            if text:
+        if long:
+            for a, b, text in timeline.speech(p, duration, cache):
                 yield timed("speech", a, b, text, KEYS.audio)
-        del model
+        else:
+            model = None
+            for a, b, audio in vad(p):
+                if model is None:
+                    require_memory(SETTINGS.models.asr_ram_mib)
+                    model = asr()
+                text = model(audio)
+                if text:
+                    yield timed("speech", a, b, text, KEYS.audio)
+            del model
         gc.collect()
     has_video = any(
         v["codec_type"] == "video" and not v.get("disposition", {}).get("attached_pic") for v in st
     )
     if has_video and (args.vision or args.ocr):
-        print("检测场景…", flush=True)
-        cuts = scenes(p)
-        if not cuts:
-            raise ValueError("场景检测未能读取视频")
-        # Cover long uncut lectures, then distribute the limited budget over the timeline.
-        spans = [(t, min(t + 30000, b)) for a, b in cuts for t in range(a, b, 30000)]
-        keep = [spans[int(i)] for i in np.linspace(0, len(spans) - 1, min(args.groups, len(spans)))]
-        print(f"选中 {len(keep)}/{len(spans)} 个片段，画面结论为抽样结果。", flush=True)
-        if args.ocr:
+        if long:
+            keep = timeline.windows(duration, args.groups)
+            print(f"按章节选中 {len(keep)} 组画面，画面结论为抽样结果。", flush=True)
+        else:
+            print("检测场景…", flush=True)
+            cuts = scenes(p)
+            if not cuts:
+                raise ValueError("场景检测未能读取视频")
+            # Cover long uncut lectures, then distribute the limited budget over the timeline.
+            spans = [(t, min(t + 30000, b)) for a, b in cuts for t in range(a, b, 30000)]
+            keep = [spans[int(i)] for i in np.linspace(0, len(spans) - 1, min(args.groups, len(spans)))]
+            print(f"选中 {len(keep)}/{len(spans)} 个片段，画面结论为抽样结果。", flush=True)
+        if args.ocr and long:
+            for a, b, text in timeline.read_ocr(p, keep, cache):
+                yield timed("ocr", a, b, text, KEYS.ocr)
+        elif args.ocr:
             read = ocr()
             seen_ocr = set()
             for a, b, images in frames(p, keep, 1600):
@@ -139,6 +139,8 @@ def ingest(db, p, args):
     if not p.is_file():
         raise ValueError("请指定文件")
     doc = p.suffix.lower() in (".md", ".txt", ".srt", ".vtt", ".docx", ".pdf")
+    info = None if doc or p.suffix.lower() in IMAGE_EXTENSIONS else timeline.probe(p)
+    duration = info[1] if info else 0
     digest = fingerprint(p)
     cached = [] if doc or args.skip_audio else reusable_audio(db, p, digest)
     config, legacy = (
@@ -152,6 +154,9 @@ def ingest(db, p, args):
             image=p.suffix.lower() in IMAGE_EXTENSIONS,
         )
     )
+    if duration > timeline.SPAN:
+        config += f"-chap1-{timeline.SPAN}-{SETTINGS.chapters.visual_groups}"
+        legacy = None
     if any(r["extractor"] == "reviewed" for r in cached):
         # Switching back to a previously used mode must not resurrect obsolete wording.
         version = json.dumps([tuple(r)[:6] for r in cached], ensure_ascii=False)
@@ -166,14 +171,20 @@ def ingest(db, p, args):
     if cached:
         print("复用语音片段", len(cached))
     cache = HOME / "data" / "staging" / ("demo" if args.demo else "local") / (digest + "-" + config)
-    content = list(passages(p) if doc else media(p, args, [tuple(r)[:6] for r in cached], cache))
+    content = list(passages(p) if doc else media(p, args, [tuple(r)[:6] for r in cached], cache, info))
     content.sort(key=lambda x: x[2] if x[2] is not None else -1)
     if fingerprint(p) != digest:
         raise RuntimeError("文件已改变，请重试")
-    sid, count = store(db, p, content, digest, config, "text" if doc else "media", cached)
+    with write(db):
+        sid, count = store(db, p, content, digest, config, "text" if doc else "media", cached)
+        if duration > 0:
+            db.execute("INSERT OR REPLACE INTO media_info VALUES(?,?)", (sid, duration))
     if cache.is_dir():
         for file in cache.glob("*.txt"):
             if re.fullmatch(r"[0-9]+-[0-9]+\.txt", file.name):
+                file.unlink()
+        for file in cache.glob("*.json"):
+            if re.fullmatch(r"(speech-\d+|ocr-\d+-\d+)\.json", file.name):
                 file.unlink()
         if not any(cache.iterdir()):
             cache.rmdir()

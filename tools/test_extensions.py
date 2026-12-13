@@ -139,7 +139,7 @@ class Extensions(unittest.TestCase):
             db.commit()
             migrate(db)
             migrate(db)
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 2)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 3)
             self.assertEqual(db.execute("SELECT goal FROM mission").fetchone()[0], "old")
             self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
 

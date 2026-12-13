@@ -156,7 +156,7 @@ function composer() {
  ${online ? '' : btn('select', filter ? '已选 ' + filter.split(',').length + ' 份' : '指定来源', 'link')}</div><button data-do="start" class="primary">开始学习 ${icon('send')}</button></div></div>
  ${
    online
-     ? `<div class="notice"><label><input type="checkbox" id="clip" checked> 同时分析一个开放短片（≤${state.clipMB} MB）</label><label><input type="checkbox" id="refresh"> 重新检索</label></div><div class="notice">请只填公开主题。检索词会发往 ${e(
+     ? `<div class="notice"><label class="video-limit">视频获取 <select id="clip" aria-label="视频获取"><option value="web">只检索和读摘要</option><option value="video">分析一个开放视频</option><option value="long-video">只选长视频（超过 ${state.limits.chapter / 60} 分钟）</option></select></label> <small>最多 ${state.clipMB} MB · ${state.limits.duration / 60} 分钟，长视频逐章归纳</small> <label><input type="checkbox" id="refresh"> 重新检索</label></div><div class="notice">请只填公开主题。检索词会发往 ${e(
          state.platforms
            .filter((x) => x.search)
            .map((x) => x.name)
@@ -206,6 +206,21 @@ function ref(r) {
 function back() {
   return btn('back', '返回', 'link', 'back')
 }
+function notebook(d) {
+  const note = (n) =>
+    `<p>${e(n.text)}</p><div class="meta">${n.ids.map((i) => btn('cite:' + i, '证据 ' + i, 'link')).join('')} <small>${n.source_count || 1} 个来源组</small></div><hr>`
+  if (!d.chapters) return d.notes.map(note).join('')
+  const parts = d.chapters
+    .map(
+      (c, i) =>
+        `<details class="chapter" ${i === 0 ? 'open' : ''}><summary>${e(c.label)}<small>${c.size ? c.count + ' 段证据 · ' + c.size + ' 条笔记' : '缺少证据，未覆盖'}</small></summary>${d.notes
+          .slice(c.offset, c.offset + c.size)
+          .map(note)
+          .join('')}</details>`,
+    )
+    .join('')
+  return `<div class="notice ${d.missing ? 'warn' : ''}">${e(d.review)}${d.reused ? ' · 已恢复 ' + d.reused + ' 章' : ''}</div><h3>全片提要</h3>${d.overview.map(note).join('')}<h3>分章笔记</h3>${parts}`
+}
 function task(t) {
   const d = t.summary
   return `<div class="flow"><div class="between">${back()}${btn('retry:' + t.id, '重新处理', 'outline')}</div>
@@ -214,12 +229,7 @@ function task(t) {
  <section class="details"><div class="panel"><div class="between"><h2>学习笔记</h2>${btn('taskcards:' + t.id, '复核知识卡', 'link')}</div>
  ${
    d
-     ? d.notes
-         .map(
-           (n) =>
-             `<p>${e(n.text)}</p><div class="meta">${n.ids.map((i) => btn('cite:' + i, '证据 ' + i, 'link')).join('')} <small>${n.source_count || 1} 个来源组</small></div><hr>`,
-         )
-         .join('') +
+     ? notebook(d) +
        (d.checks || [])
          .map(
            (x) =>
@@ -378,7 +388,7 @@ async function click(code) {
         const labels = [
           p.search && '自动搜索',
           p.abstracts && '开放摘要',
-          p.media && '开放短片',
+          p.media && '开放视频',
           p.links && '链接导入',
           p.shortcut && '网页入口',
           p.needs_key && '自动检索缺少密钥',
@@ -388,7 +398,7 @@ async function click(code) {
       .join('')
     return show(
       '平台与运行设置',
-      `<p class="sub">按当前配置显示，不代表平台实时可用性。</p>${rows}<hr><h3>任务限制</h3><p>每次最多 ${m.candidates} 条候选，短片不超过 ${state.clipMB} MB、${m.duration} 秒。队列最多等待 ${m.pending} 项，单项时限 ${m.timeout} 秒。</p><small>优先使用 CUDA 的显存阈值为 ${m.cuda} MiB。配置在 config/runtime.toml，可用 runtime.local.toml 覆盖，重启后生效。</small>`,
+      `<p class="sub">按当前配置显示，不代表平台实时可用性。</p>${rows}<hr><h3>任务限制</h3><p>每次最多 ${m.candidates} 条候选，视频不超过 ${state.clipMB} MB、${m.duration / 60} 分钟。长视频每 ${m.chapter / 60} 分钟一章，每章默认抽样 ${m.samples} 组画面。队列最多等待 ${m.pending} 项，单项时限 ${m.timeout} 秒。</p><small>优先使用 CUDA 的显存阈值为 ${m.cuda} MiB。配置在 config/runtime.toml，可用 runtime.local.toml 覆盖，重启后生效。</small>`,
       '知道了',
       () => {},
     )
@@ -437,14 +447,14 @@ async function click(code) {
   if (op === 'pick')
     return show(
       '导入到' + (scope === 'demo' ? '演示库' : '个人库'),
-      '<p>在系统窗口中选择文件，原文件保留在原位置。每次最多 20 个文件。</p><label><input type="checkbox" name="vision" checked> 识别画面和文字（视频会同时转写）</label><p class="sub">取消勾选后，视频只处理语音。切换导入模式会替换该路径的当前证据。</p>',
+      '<p>在系统窗口中选择文件，原文件保留在原位置。每次最多 20 个文件。</p><label><input type="checkbox" name="vision" checked> 识别画面和文字（视频会同时转写）</label><p class="sub">取消勾选后，视频只处理语音。长视频导入后，选择「用这份资料学习」即可逐章归纳。切换导入模式会替换该路径的当前证据。</p>',
       '选择文件',
       (f) => run('pick', { vision: f.has('vision') }, 'jobs'),
     )
   if (op === 'start') {
     draft = $('#goal').value.trim()
     if (!draft) return $('#goal').focus()
-    const op = mode === 'notes' ? 'notes' : $('#clip').checked ? 'video' : 'web'
+    const op = mode === 'notes' ? 'notes' : $('#clip').value
     await run(
       op,
       {

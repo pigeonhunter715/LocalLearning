@@ -14,15 +14,13 @@ from storage import migrate, write
 
 
 def get_rows(db, ids):
-    result = []
-    for k in ids:
-        row = db.execute(
-            """SELECT a.*,s.title,s.policy_note FROM active_segment a JOIN source s ON a.source_id=s.id WHERE a.id=?""",
-            (k,),
-        ).fetchone()
-        if row:
-            result.append(dict(row))
-    return result
+    # Keep caller order, including repeated references, with a single SQLite statement.
+    return db.execute(
+        """SELECT a.*,s.title,s.policy_note FROM json_each(?) AS j
+        JOIN active_segment a ON a.id=j.value JOIN source s ON s.id=a.source_id
+        ORDER BY j.key""",
+        (json.dumps(list(ids)),),
+    ).fetchall()
 
 
 def snapshot(rows):

@@ -54,10 +54,10 @@ def main():
             if not q:
                 continue
             mode = input(
-                f"1 检索和读取开放摘要    2 同时分析一个开放短片（最多{SETTINGS.search.max_clip_bytes / 1e6:g}MB） > "
+                f"1 检索和读取开放摘要    2 分析一个开放视频    3 只选长视频（最多{SETTINGS.search.max_clip_bytes / 1e6:g}MB） > "
             ).strip()
-            if mode in ("1", "2"):
-                run("study", q, *(["--video"] if mode == "2" else []))
+            if mode in ("1", "2", "3"):
+                run("study", q, *{"1": [], "2": ["--video"], "3": ["--long-video"]}[mode])
         elif k == "9":
             run("list")
             q = input("本地归纳目标 > ").strip()

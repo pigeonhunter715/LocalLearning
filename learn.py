@@ -45,7 +45,10 @@ def main():
     cards = sub.add_parser("cards", help="按主题或词语找到已生成且证据仍有效的知识卡")
     cards.add_argument("query", nargs="?", default="")
     study.add_argument(
-        "--video", action="store_true", help="自动处理最多一个具备可识别开放授权的 Archive 短片"
+        "--video", action="store_true", help="自动处理最多一个具备可识别开放授权的 Archive 视频"
+    )
+    study.add_argument(
+        "--long-video", action="store_true", help="仅选择超过一章的开放视频，自动启用视频分析"
     )
     notes = sub.add_parser("notes", help="仅用已有本地材料归纳")
     notes.add_argument("goal")

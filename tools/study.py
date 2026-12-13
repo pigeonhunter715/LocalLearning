@@ -7,6 +7,7 @@ import subprocess
 import time
 from types import SimpleNamespace
 
+import chapters
 from discovery import CAP, LABELS, clean, discover
 from jobs_protocol import emit
 from library import fresh, terms
@@ -16,18 +17,19 @@ from storage import migrate as init
 from storage import write
 from synthesis import archive_notes, choose, distill, get_rows, plan, snapshot
 
-VERSION = "study-4"
+VERSION = "study-5"
 
 
 def profile():
     return hashlib.sha256(
         json.dumps(
-            [capabilities(), vars(SETTINGS.search), vars(SETTINGS.models)], sort_keys=True
+            [capabilities(), vars(SETTINGS.search), vars(SETTINGS.models), vars(SETTINGS.chapters)],
+            sort_keys=True,
         ).encode()
     ).hexdigest()
 
 
-def create(db, goal, mode, video, local_ids=None):
+def create(db, goal, mode, video, local_ids=None, long_only=False):
     init(db)
     goal = clean(goal, 180)
     if not goal:
@@ -40,6 +42,7 @@ def create(db, goal, mode, video, local_ids=None):
         version=VERSION,
         profile=profile(),
         video=video,
+        long_only=long_only,
         local_ids=local_ids,
         candidates=[],
         errors=[],
@@ -231,8 +234,9 @@ def select_clip(st):
         and a["status"] != "来源已撤销"
     ][:5]:
         try:
+            c["long_only"] = st.get("long_only", False)
             f = media_for(c["provider"]).inspect(c)
-            if f:
+            if f and (not c["long_only"] or f["duration"] > SETTINGS.chapters.seconds):
                 c["file"] = f
                 choices.append(c)
             else:
@@ -251,7 +255,7 @@ def import_clip(db, st, demo):
     if not c:
         c = select_clip(st)
         if not c:
-            st["errors"].append("没有找到主题、授权、格式和体积均合适的短片。")
+            st["errors"].append("没有找到主题、授权、格式、大小和时长均合适的视频。")
             return
         c["selected"] = True
         save(db, st, "待下载")
@@ -260,7 +264,7 @@ def import_clip(db, st, demo):
     media = media_for(c["provider"])
     if not media:
         raise ValueError("此平台未启用媒体处理。")
-    print(f"获取候选短片 · {c['title']} · {c['file']['size'] / 1e6:.2f} MB", flush=True)
+    print(f"获取候选视频 · {c['title']} · {c['file']['size'] / 1e6:.2f} MB", flush=True)
     cached = media.cached(c, folder)
     path = cached or media.fetch(c, folder)
     if not cached:
@@ -336,6 +340,9 @@ def execute(db, st, demo=False, redo=False):
                 c for c in st["candidates"] if c.get("selected") and c["status"] == "已分析视频"
             ]:
                 try:
+                    if chapters.duration(db, clip["source"]) > chapters.SPAN:
+                        # The import sampled each chapter. Keep whole-file scene detection optional.
+                        continue
                     from visual_evidence import focused
 
                     media = media_for(clip["provider"])
@@ -352,7 +359,7 @@ def execute(db, st, demo=False, redo=False):
                 except (ValueError, RuntimeError, MemoryError, OSError) as e:
                     st["errors"].append("复看未完成 · " + clean(e, 140))
             save(db, st, "筛选证据")
-            rows = choose(db, st["goal"], st["sources"])
+            sources = st["sources"]
         else:
             print("本地归纳，未联网", flush=True)
             for sid in st.get("local_ids") or []:
@@ -360,7 +367,13 @@ def execute(db, st, demo=False, redo=False):
                     raise ValueError(
                         f"来源 {sid} 已失效。请在工作台重新选择当前版本，新建本地归纳任务。"
                     )
-            rows = choose(db, st["goal"], st.get("local_ids"))
+            sources = st.get("local_ids")
+        sections = chapters.plan(db, st["goal"], sources)
+        rows = (
+            [r for *_, chunk in sections for r in chunk]
+            if sections
+            else choose(db, st["goal"], sources)
+        )
         st["matches"] = [x["id"] for x in rows]
         if not rows:
             save(db, st, "缺少证据")
@@ -368,16 +381,27 @@ def execute(db, st, demo=False, redo=False):
         st["fingerprint"] = snapshot(rows)
         save(db, st, "本地归纳")
         print("供归纳的证据", len(rows), flush=True)
-        notes = distill(st["goal"], rows, st.get("focus", ""))
+        notes = (
+            chapters.build(db, st, sections, save)
+            if sections
+            else distill(st["goal"], rows, st.get("focus", ""))
+        )
         with write(db):
             st["summary"] = archive_notes(db, st["id"], notes, rows)
+            db.execute("DELETE FROM chapter_cache WHERE mission_id=?", (st["id"],))
             alert = any(p["relation"] == "疑似冲突" for p in notes.get("checks", []))
             save(
                 db,
                 st,
                 "视频待重试"
                 if any(c["status"] == "待重试" for c in st["candidates"])
-                else ("存在冲突待核" if alert else "草稿完成"),
+                else (
+                    "存在冲突待核"
+                    if alert
+                    else "部分章节缺少证据"
+                    if notes.get("missing")
+                    else "草稿完成"
+                ),
             )
     except (
         OSError,
@@ -444,7 +468,7 @@ def attach(db, mid, lines):
     return len(items)
 
 
-def cached(db, goal, video):
+def cached(db, goal, video, long_only=False):
     init(db)
     sql = """SELECT r.payload FROM study_record r JOIN mission m ON m.id=r.mission_id
        WHERE m.goal=? AND r.state IN ('草稿完成','存在冲突待核') AND m.created_at>=datetime('now','-1 day')
@@ -456,6 +480,7 @@ def cached(db, goal, video):
             or prev.get("profile") != profile()
             or prev["mode"] != "web"
             or prev["video"] != video
+            or prev.get("long_only", False) != long_only
         ):
             continue
         if fresh(db, prev) and (
@@ -481,13 +506,16 @@ def dispatch(db, args):
             out = execute(db, st, args.demo, redo=True)
     else:
         online = args.action == "study"
-        prev = cached(db, args.goal, args.video) if online and not args.refresh else None
+        long_only = online and args.long_video
+        video = online and (args.video or long_only)
+        prev = cached(db, args.goal, video, long_only) if online and not args.refresh else None
         st = prev or create(
             db,
             args.goal,
             "web" if online else "local",
-            online and args.video,
+            video,
             None if online else args.sources,
+            long_only=long_only,
         )
         out = execute(db, st, args.demo)
     print(f"#{st['id']} · {st['state']} · {out}")

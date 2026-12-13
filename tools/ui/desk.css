@@ -834,3 +834,33 @@ footer {
     gap: 9px;
   }
 }
+
+.chapter {
+  border-top: 1px solid #d7e2de;
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+.chapter summary {
+  cursor: pointer;
+  color: #155d50;
+  font-weight: 600;
+}
+.chapter summary small {
+  display: block;
+  padding: 5px 0 0 18px;
+  font-weight: normal;
+}
+#clip {
+  max-width: 100%;
+}
+
+.video-limit {
+  max-width: 100%;
+  min-width: 0;
+}
+@media (max-width: 540px) {
+  .video-limit,
+  #clip {
+    width: 100%;
+  }
+}

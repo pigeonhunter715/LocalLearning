@@ -37,6 +37,11 @@ def load(config_dir: Path):
                 raise ValueError(f"配置必须为正数 {name}.{key}")
             if isinstance(val, str) and not val.strip():
                 raise ValueError(f"配置不能为空 {name}.{key}")
+    if (
+        not 300 <= data["chapters"]["seconds"] <= 600
+        or not 1 <= data["chapters"]["visual_groups"] <= 24
+    ):
+        raise ValueError("章节长度应为 300 至 600 秒，每章画面抽样应为 1 至 24 组。")
     if data["models"]["split_min_mib"] > data["models"]["cuda_min_mib"]:
         raise ValueError("混合模式的显存阈值应不高于 CUDA 阈值")
     if not isinstance(data["search"]["enabled"], list) or not all(

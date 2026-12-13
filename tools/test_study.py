@@ -103,7 +103,7 @@ class StudyTests(unittest.TestCase):
             self.assertTrue(d.pick_file(row))
             for key, value in [
                 ("size", d.CAP + 1),
-                ("length", "04:01"),
+                ("length", "03:00:01"),
                 ("name", "../movie.mp4"),
                 ("sha1", "no"),
             ]:

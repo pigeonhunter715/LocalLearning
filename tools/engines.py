@@ -52,7 +52,7 @@ def asr():
     return recognize
 
 
-def vad(path):
+def vad(path, start_ms=0):
     import sherpa_onnx as s
 
     c = s.VadModelConfig()
@@ -70,6 +70,7 @@ def vad(path):
         "-nostdin",
         "-loglevel",
         "error",
+        *(["-ss", str(start_ms / 1000)] if start_ms else []),
         "-i",
         str(path),
         "-vn",
@@ -115,7 +116,11 @@ def vad(path):
                         start = left
                     for k in range(0, len(samples), 400000):
                         a = samples[k : k + 400000]
-                        yield (round((start + k) / 16), round((start + k + len(a)) / 16), a)
+                        yield (
+                            start_ms + round((start + k) / 16),
+                            start_ms + round((start + k + len(a)) / 16),
+                            a,
+                        )
                 if not pcm:
                     break
             if proc.wait() != 0:

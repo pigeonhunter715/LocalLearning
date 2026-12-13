@@ -73,7 +73,7 @@ def submit(db, scope, cmd, value="", ids=None, refresh=False):
         or not all(type(i) is int and 0 < i < 2**31 for i in ids)
     ):
         raise ValueError("来源编号无效")
-    if cmd in ("web", "video", "notes"):
+    if cmd in ("web", "video", "long-video", "notes"):
         goal = clean(value, 180)
         if not normalize_query(goal) or goal.startswith("-"):
             raise ValueError("请输入学习主题。")
@@ -89,7 +89,7 @@ def submit(db, scope, cmd, value="", ids=None, refresh=False):
         else:
             args = (
                 ["study", goal]
-                + (["--video"] if cmd == "video" else [])
+                + (["--" + cmd] if cmd in ("video", "long-video") else [])
                 + (["--refresh"] if refresh else [])
             )
         return enqueue(scope, goal, args)

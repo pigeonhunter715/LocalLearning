@@ -4,15 +4,20 @@ max_pending = 40
 poll_seconds = 0.65
 db_timeout = 2.0
 retry_ceiling = 5.0
-job_timeout = 7200
+job_timeout = 21600
 shutdown_grace = 8
 
 [search]
 max_candidates = 60
-max_clip_bytes = 24000000
-max_clip_seconds = 180
+max_clip_bytes = 2000000000
+max_clip_seconds = 10800
+download_timeout = 7200
 disk_reserve_gib = 60
 enabled = ["archive", "paper", "peer", "daily", "youtube", "bili"]
+
+[chapters]
+seconds = 600
+visual_groups = 4
 
 [models]
 # 原路径替换权重时，必须同时更新对应的 revision。
