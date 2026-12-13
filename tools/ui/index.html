@@ -1,16 +1,50 @@
 <!doctype html>
-<html lang="zh-CN"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>知映 · 本地学习工作台</title><link rel="stylesheet" href="/ui/desk.css">
-</head><body>
-<aside class="rail"><div class="brand">
-<svg viewBox="0 0 44 44" width="39" height="39" fill="none" aria-hidden="true"><rect x="1" y="1" width="42" height="42" rx="13" fill="#0f6459"/><path d="M10 13l12 5 12-5v16l-12 5-12-5z" stroke="#e3f8e9" stroke-width="2" stroke-linejoin="round"/><path d="M10 19l12 5 12-5M22 18v16" stroke="#e3f8e9" stroke-width="2"/><circle cx="22" cy="11" r="3.5" fill="#f5bd66"/></svg>
-<div>知映<small>本地学习系统</small></div></div>
-<nav id="nav" aria-label="主导航"></nav><div class="privacy" id="privacy"></div>
-</aside>
-<main><header><div><h1 id="title">学习工作台</h1></div><div class="actions">
-<div id="scope" class="seg" aria-label="资料库"></div><button data-do="pick" id="pick" class="outline">导入资料</button>
-</div></header><div id="view" aria-live="polite">正在连接本地资料库…</div></main>
-<dialog id="modal"><form id="form"><div id="box"></div><footer><button type="button" data-do="close">取消</button><button type="submit" class="primary" id="ok">确定</button></footer></form></dialog>
-<div id="toast" role="status" hidden></div>
-<script src="/ui/desk.js"></script></body></html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>知映 · 本地学习工作台</title>
+    <link rel="stylesheet" href="/ui/desk.css" />
+  </head>
+  <body>
+    <aside class="rail">
+      <div class="brand">
+        <svg viewBox="0 0 44 44" width="39" height="39" fill="none" aria-hidden="true">
+          <rect x="1" y="1" width="42" height="42" rx="13" fill="#0f6459" />
+          <path
+            d="M10 13l12 5 12-5v16l-12 5-12-5z"
+            stroke="#e3f8e9"
+            stroke-width="2"
+            stroke-linejoin="round"
+          />
+          <path d="M10 19l12 5 12-5M22 18v16" stroke="#e3f8e9" stroke-width="2" />
+          <circle cx="22" cy="11" r="3.5" fill="#f5bd66" />
+        </svg>
+        <div>知映<small>本地学习系统</small></div>
+      </div>
+      <nav id="nav" aria-label="主导航"></nav>
+      <div class="privacy" id="privacy"></div>
+    </aside>
+    <main>
+      <header>
+        <div><h1 id="title">学习工作台</h1></div>
+        <div class="actions">
+          <div id="scope" class="seg" aria-label="资料库"></div>
+          <button data-do="pick" id="pick" class="outline">导入资料</button>
+        </div>
+      </header>
+      <div id="view" aria-live="polite">正在连接本地资料库…</div>
+    </main>
+    <dialog id="modal">
+      <form id="form">
+        <div id="box"></div>
+        <footer>
+          <button type="button" data-do="close">取消</button
+          ><button type="submit" class="primary" id="ok">确定</button>
+        </footer>
+      </form>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+    <script src="/ui/desk.js"></script>
+  </body>
+</html>
