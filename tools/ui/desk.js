@@ -8,6 +8,13 @@ const e = (v) =>
     (s) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[s],
   )
 const paths = {
+  connections:
+    'M3 6h8m5 0h5M3 12h3m5 0h10M3 18h10m5 0h3M11 6a2.5 2.5 0 1 0 5 0 2.5 2.5 0 0 0-5 0M6 12a2.5 2.5 0 1 0 5 0 2.5 2.5 0 0 0-5 0M13 18a2.5 2.5 0 1 0 5 0 2.5 2.5 0 0 0-5 0',
+  controls: 'M4 5h16v6H4zM4 14h16v5H4zM8 8h1M8 16.5h1',
+  person: 'M8 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2',
+  key: 'M14 13a5 5 0 1 0-3-3l-8 8v3h4v-3h3v-2zM17 7h.01',
+  clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v5l3 2',
+  check: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8 12l3 3 5-6',
   home: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   jobs: 'M9 6h12M9 12h12M9 18h12M3 5l1 1 2-2M3 11l1 1 2-2M3 17l1 1 2-2',
   library: 'M4 4h4v16H4z M11 4v16 M14 5l4-1 3 15-4 1z',
@@ -36,7 +43,13 @@ const fmt = (ms) =>
   [Math.floor(ms / 60000), Math.floor(ms / 1000) % 60].map((v) => String(v).padStart(2, '0')).join(':')
 const empty = (k, title, detail, html = '') =>
   `<div class="empty">${icon(k, 30)}<b>${e(title)}</b><p>${e(detail)}</p>${html}</div>`
-const nav = { home: '学习工作台', jobs: '任务中心', library: '资料库', cards: '知识卡' }
+const nav = {
+  home: '学习工作台',
+  jobs: '任务中心',
+  library: '资料库',
+  cards: '知识卡',
+  connections: '平台管理',
+}
 const names = {
   frames: '画面',
   passage: '文本',
@@ -46,7 +59,7 @@ const names = {
   measurement: '测量',
 }
 const statuses = { reviewed: '已复核', contested: '待核对', draft: '草稿' }
-const [token, which] = location.hash.slice(1).split('/')
+const [token, which, firstPage] = location.hash.slice(1).split('/')
 if (token) {
   sessionStorage.setItem('desk', token)
   history.replaceState(null, '', location.pathname)
@@ -54,7 +67,7 @@ if (token) {
 const key = sessionStorage.getItem('desk')
 let scope = which || sessionStorage.getItem('scope') || 'mine'
 let state,
-  route = 'home',
+  route = firstPage === 'connections' ? 'connections' : 'home',
   param = '',
   segment = '',
   mode = 'notes',
@@ -98,6 +111,12 @@ function show(title, body, ok, callback) {
   action = callback
   modal.showModal()
 }
+modal.addEventListener('close', () => {
+  if (!modal.open) {
+    $('#box').replaceChildren()
+    action = null
+  }
+})
 $('#form').onsubmit = async (ev) => {
   ev.preventDefault()
   const f = new FormData(ev.target)
@@ -109,17 +128,24 @@ $('#form').onsubmit = async (ev) => {
   }
 }
 function bar() {
+  document.body.dataset.page = route
   let active = route === 'source' ? 'library' : route === 'task' ? 'jobs' : route
   $('#nav').innerHTML = Object.keys(nav)
     .map((k) => btn(k, k === 'home' ? '工作台' : nav[k], active === k ? 'active' : '', k))
     .join('')
+  const warning = state.platform_warnings || []
+  if (warning.length) {
+    const item = $('#nav [data-do="connections"]')
+    item.classList.add('pc-alert')
+    item.title = '平台账号即将到期或需要重新授权'
+  }
   $('#title').textContent = route === 'task' ? '学习报告' : route === 'source' ? '资料详情' : nav[route]
   $('#scope').innerHTML = ['mine', 'demo']
     .map((k) => btn('scope:' + k, k === 'mine' ? '个人库' : '演示库', scope === k ? 'on' : ''))
     .join('')
   $('#pick').innerHTML = icon('upload', 16) + '导入资料'
   $('#privacy').innerHTML =
-    `<b><i class="dot"></i>本地服务已连接</b><small>${scope === 'mine' ? '已授权 Codex ' + state.shared + ' 张卡' : '演示库与个人库隔离'}</small>${btn('platforms', '平台与运行设置', 'link', 'world')}<br>${btn('about', '使用与隐私', 'link', 'info')} ${btn('stop', '退出', 'link')}`
+    `<b><i class="dot"></i>本地服务已连接</b><small>${scope === 'mine' ? '已授权 Codex ' + state.shared + ' 张卡' : '演示库与个人库隔离'}</small>${btn('platforms', '运行设置', 'link', 'controls')}<br>${btn('about', '使用与隐私', 'link', 'info')} ${btn('stop', '退出', 'link')}`
 }
 function cover(s, wide = true) {
   return s && !s.released && ['视频', '图片'].includes(s.kind)
@@ -161,7 +187,7 @@ function composer() {
            .filter((x) => x.search)
            .map((x) => x.name)
            .join('、') || '当前没有启用的搜索服务',
-       )}。</div>`
+       )}。${btn('connections', '管理平台', 'link')}</div>`
      : ''
  }</section>`
 }
@@ -397,6 +423,7 @@ async function render() {
   bar()
   let output
   if (route === 'home') output = home()
+  if (route === 'connections') output = await connections.loadPanel(param, id)
   if (route === 'jobs') output = jobs()
   if (route === 'library') output = library(q ? await api('search?q=' + encodeURIComponent(q)) : [])
   if (route === 'task') output = task(await api('task/' + param))
@@ -438,6 +465,7 @@ async function go(dest) {
 async function click(code) {
   const [op, a, b] = code.split(':'),
     i = Number(a)
+  if (op === 'pc') return connections.action(a)
   if (op === 'learnlink') {
     const target = b ? state.history.find((x) => x.id === Number(b))?.goal || '' : draft
     return show(
@@ -522,7 +550,7 @@ async function click(code) {
   if (op === 'about')
     return show(
       '使用与隐私',
-      '<p>本地资料、抽帧、转写和归纳保存在本机。联网学习会向检索服务发送主题词。指定链接任务会访问所选平台，目标留在本机。</p><p>个人库的复核和授权是两个步骤。只有主动授权的卡片及引用片段能被只读 MCP 查询。查询结果可能进入 Codex 对话。撤回只影响后续查询。</p><p>遇到模型误判可修订证据，再重新处理任务。演示库不向 Codex 提供内容。</p>',
+      '<p>本地资料、抽帧、转写和归纳保存在本机。联网学习会向启用的检索服务发送主题词。指定链接任务会访问所选平台，目标留在本机。</p><p>个人库的复核和授权是两个步骤。只有主动授权的卡片及引用片段能被只读 MCP 查询。查询结果可能进入 Codex 对话。撤回只影响后续查询。</p><p>遇到模型误判可修订证据，再重新处理任务。演示库不向 Codex 提供内容。</p>',
       '知道了',
       () => {},
     )

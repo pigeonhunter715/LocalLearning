@@ -1,6 +1,6 @@
 from settings import SETTINGS
 
-from . import archive, bilibili, dailymotion, openalex, peertube, youtube
+from . import archive, bilibili, dailymotion, openalex, peertube, vault, youtube
 from .base import Platform as Platform
 
 
@@ -20,7 +20,7 @@ if set(SETTINGS.search.enabled) - set(ALL):
 
 
 def enabled():
-    return [p for k, p in ALL.items() if k in SETTINGS.search.enabled]
+    return [p for k, p in ALL.items() if vault.active(k)]
 
 
 def capabilities():
@@ -36,13 +36,13 @@ def capabilities():
             media=bool(p.media),
             abstracts=p.abstracts,
             shortcut=bool(p.shortcut),
-            needs_key=bool(p.search and not p.ready()),
+            needs_key=bool(p.required_env and not p.configured()),
         )
         for p in enabled()
     ]
 
 
 def media_for(code):
-    if code not in SETTINGS.search.enabled or code not in ALL:
+    if code not in ALL or not vault.active(code):
         return None
     return ALL[code].media

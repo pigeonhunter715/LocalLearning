@@ -1,28 +1,32 @@
-import json
-import os
 import re
-import urllib.request as request
 from urllib.parse import parse_qs, urlencode
 
+from . import accounts, vault
 from .base import Platform
 from .transport import clean
 
 
 def youtube(q):
-    # Opt-in official API. The credential does not enter the URL, task or diagnostics.
-    class NoRedirect(request.HTTPRedirectHandler):
-        def redirect_request(self, *args):
-            raise ValueError("跳过重定向")
+    if not vault.active("youtube"):
+        raise ValueError("YouTube 已停用")
+    key = vault.youtube_key(vault.read("youtube"))
 
-    url = "https://www.googleapis.com/youtube/v3/search?" + urlencode(
-        dict(part="snippet", type="video", q=q, maxResults=8, safeSearch="strict")
+    def search(headers):
+        return accounts.remote(
+            accounts.SEARCH,
+            headers=headers,
+            query=dict(part="snippet", type="video", q=q, maxResults=8, safeSearch="strict"),
+        )
+
+    data = (
+        search({"X-Goog-Api-Key": key})
+        if key
+        else accounts.authorized(
+            "youtube", lambda account: search({"Authorization": "Bearer " + account["access_token"]})
+        )
     )
-    req = request.Request(url, headers={"X-Goog-Api-Key": os.environ["YOUTUBE_API_KEY"]})
-    try:
-        with request.build_opener(NoRedirect()).open(req, timeout=12) as res:
-            data = json.loads(res.read(800000))
-    except Exception:
-        raise ValueError("搜索未成功，请检查接口可用性与配额。") from None
+    if not isinstance(data.get("items"), list):
+        raise ValueError("YouTube 搜索响应无效")
     out = []
     for v in data.get("items", []):
         key = v.get("id", {}).get("videoId", "")

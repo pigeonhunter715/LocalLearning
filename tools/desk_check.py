@@ -14,9 +14,11 @@ import desk
 import desk_queue
 import uvicorn
 from library import ROOT
+from platforms import vault
 
 if __name__ == "__main__":
     with TemporaryDirectory() as folder:
+        vault.HOME = Path(folder)
         desk_queue.FOLDER = Path(folder) / "data"
         desk_queue.FOLDER.mkdir()
         with contextlib.closing(

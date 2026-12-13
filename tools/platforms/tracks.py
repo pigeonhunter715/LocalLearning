@@ -11,6 +11,7 @@ from urllib.parse import quote, urlsplit
 
 from settings import SETTINGS
 
+from . import vault
 from .archive import clip_license, seconds
 from .transport import CAP, api, clean, link_ok
 
@@ -157,7 +158,6 @@ def metadata(c):
         "--no-playlist",
         "--no-cache-dir",
         "--no-update",
-        "--no-warnings",
         "--skip-download",
         "--ignore-no-formats-error",
         "--socket-timeout",
@@ -174,6 +174,13 @@ def metadata(c):
     ]
     try:
         result = subprocess.run(cmd, capture_output=True, timeout=75, creationflags=0x08000000)
+        if (
+            b"sign in to confirm" in result.stderr.lower()
+            or b"sign in to prove" in result.stderr.lower()
+        ):
+            raise RuntimeError(
+                "平台要求浏览器登录验证。公开媒体读取不使用账号授权，请导入有权使用的文件。"
+            )
         if result.returncode or not result.stdout.strip() or result.stdout.strip() == b"null":
             if b"412" in result.stderr:
                 raise RuntimeError("平台拒绝了此次公开访问（HTTP 412），请稍后重试或导入本地材料。")
@@ -266,7 +273,7 @@ HANDLERS = {"archive": archive_tracks, "bili": public_tracks, "youtube": public_
 
 
 def supported(provider):
-    return provider in SETTINGS.search.enabled and provider in HANDLERS and provider in DOMAINS
+    return provider in HANDLERS and provider in DOMAINS and vault.active(provider)
 
 
 def inspect(c):

@@ -18,11 +18,11 @@ import desk_queue as tasks
 import media_cache
 import uvicorn
 from discovery import CAP, LABELS, link_ok, shortcuts
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from library import ROOT, connect, correct, fingerprint, search
 from model_keys import KEYS
-from platforms import capabilities, tracks
+from platforms import accounts, capabilities, manager, tracks
 from settings import HOME, SETTINGS
 from study import attach, fresh, init, latest_failure, load
 from synthesis import get_rows
@@ -55,14 +55,17 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan
 @app.middleware("http")
 async def guard(req, call_next):
     host = "127.0.0.1:" + str(PORT)
-    if (
-        req.headers.get("host") != host
-        or req.headers.get("origin", "http://" + host) != "http://" + host
+    url = req.url.path
+    # Only one-use OAuth callbacks and their inert result page accept cross-site navigations.
+    callback = req.method == "GET" and url in {"/oauth/bili", "/oauth/youtube", "/oauth/result"}
+    if req.headers.get("host") != host or (
+        not callback
+        and (
+            req.headers.get("origin", "http://" + host) != "http://" + host
+            or req.headers.get("sec-fetch-site", "none") not in ("none", "same-origin")
+        )
     ):
         return Response(status_code=403)
-    if req.headers.get("sec-fetch-site", "none") not in ("none", "same-origin"):
-        return Response(status_code=403)
-    url = req.url.path
     if url.startswith("/api/"):
         if not secrets.compare_digest(req.headers.get("x-desk", ""), KEY):
             return Response(status_code=403)
@@ -100,7 +103,7 @@ def home():
 
 @app.get("/ui/{name}")
 def static(name: str):
-    if name not in ("desk.css", "desk.js", "mountain.svg"):
+    if name not in ("desk.css", "desk.js", "platforms.js", "platforms.css", "mountain.svg"):
         raise HTTPException(404)
     return FileResponse(
         UI / name,
@@ -181,6 +184,7 @@ def overview(db, scope):
         cache=media_cache.inventory(db),
         jobs=queue.get("jobs", []),
         **totals,
+        platform_warnings=manager.warnings(),
         platforms=capabilities(),
         clipMB=CAP / 1000000,
         limits={
@@ -193,6 +197,39 @@ def overview(db, scope):
             "cuda": SETTINGS.models.cuda_min_mib,
         },
     )
+
+
+@app.get("/api/platforms")
+def platform_status():
+    return manager.overview(PORT)
+
+
+@app.post("/api/platforms")
+def platform_action(body: dict):
+    return manager.act(body, PORT)
+
+
+@app.get("/oauth/result")
+def result(ok: int = 0):
+    title = "已完成授权" if ok == 1 else "未完成授权"
+    return HTMLResponse(f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1"><title>知映 · {title}</title>
+    <body style="font:16px system-ui;background:#f6f8f7;color:#134a40;margin:15vh auto;text-align:center">
+    <h1>{title}</h1><p>可关闭此页，回到知映「平台管理」查看结果。</p></body></html>""")
+
+
+@app.get("/oauth/{code}")
+def callback(code: str, req: Request):
+    if code not in accounts.CODES:
+        raise HTTPException(404)
+    ok = 0
+    try:
+        params = {k: v for k, v in req.query_params.items() if len(req.query_params.getlist(k)) == 1}
+        accounts.complete(code, params)
+        ok = 1
+    except ValueError:
+        pass
+    return RedirectResponse(f"/oauth/result?ok={ok}", status_code=303)
 
 
 @app.get("/api/state")
@@ -423,6 +460,8 @@ def main():
 
     def open_desk(k):
         url = f"http://127.0.0.1:{PORT}/#" + k + ("/demo" if demo else "/mine")
+        if "--platforms" in sys.argv:
+            url += "/connections"
         if "--headless" not in sys.argv:
             webbrowser.open(url)
         print("工作台已启动。保持窗口开启，按 Ctrl+C 关闭服务。", flush=True)

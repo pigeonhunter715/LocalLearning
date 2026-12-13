@@ -36,6 +36,79 @@ const { chromium } = require('playwright'),
     await p.locator('dialog input[name=url]').fill('https://www.bilibili.com/video/BV1GJ411x7h7?p=2')
     await p.selectOption('dialog [name=mode]', 'inspect')
     await click('close')
+    await p.goto('about:blank')
+    await p.goto(process.env.DESK_TEST_URL + '/connections')
+    await find('pc:key').waitFor()
+    await fit()
+    await screenshot('platforms')
+    await click('pc:key')
+    const keyField = p.locator('dialog input[name=key]')
+    assert.equal(await keyField.getAttribute('type'), 'password')
+    const dummy = 'local-only-test-key-123456789'
+    await keyField.fill(dummy)
+    await p.click('dialog #ok')
+    await find('pc:clear_key').waitFor()
+    assert.equal(
+      await p
+        .locator('body')
+        .innerText()
+        .then((x) => x.includes(dummy)),
+      false,
+    )
+    await click('pc:clear_key')
+    await p.click('dialog #ok')
+    await find('pc:clear_key').waitFor({ state: 'detached' })
+    await click('pc:login')
+    await p.locator('#pc-file').setInputFiles({
+      name: 'desktop.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(
+        JSON.stringify({
+          installed: {
+            client_id: 'dummy.apps.googleusercontent.com',
+            client_secret: 'dummy-only-do-not-send',
+          },
+        }),
+      ),
+    })
+    await p.waitForFunction(
+      () =>
+        document.querySelector('dialog input[name=client]')?.value ===
+        'dummy.apps.googleusercontent.com',
+    )
+    await p.click('dialog #ok')
+    const auth = p.locator('dialog .auth-next a')
+    await auth.waitFor()
+    const target = new URL(await auth.getAttribute('href'))
+    assert.equal(target.hostname, 'accounts.google.com')
+    assert.equal(target.searchParams.get('code_challenge_method'), 'S256')
+    assert.equal(target.searchParams.get('client_secret'), null)
+    await p.click('dialog #ok')
+    await click('pc:cancel')
+    await find('pc:login').waitFor()
+    await click('connections:bili')
+    await find('pc:automatic').waitFor()
+    await p.locator('.pc-head h2').getByText('哔哩哔哩').waitFor()
+    assert.equal(await find('pc:automatic').getAttribute('aria-checked'), 'false')
+    await click('pc:automatic')
+    await p.locator('[data-do="pc:automatic"][aria-checked=true]').waitFor()
+    await click('pc:enabled')
+    await p.locator('[data-do="pc:enabled"][aria-checked=false]').waitFor()
+    await click('pc:enabled')
+    await find('pc:automatic').waitFor()
+    await click('pc:login')
+    assert.match(await p.inputValue('dialog [name=callback]'), /127\.0\.0\.1:\d+\/oauth\/bili$/)
+    await click('close')
+    await p.setViewportSize({ width: 375, height: 812 })
+    await fit()
+    await p.waitForSelector('#toast', { state: 'hidden' })
+    await screenshot('platforms-mobile')
+    await p.fill('#pc-url', 'https://www.youtube.com/watch?v=abcdefghijk')
+    await click('pc:media')
+    await p.locator('#pc-media .issue').waitFor()
+    await fit()
+    await p.setViewportSize({ width: 1280, height: 850 })
+    await click('home')
     await click('platforms')
     await p.locator('dialog').getByText('Internet Archive', { exact: true }).waitFor()
     await click('close')
@@ -97,6 +170,17 @@ const { chromium } = require('playwright'),
       await fit()
     }
     if (process.env.DESK_LINK_CHECK === '1') {
+      await click('connections')
+      await click('connections:archive')
+      await p.locator('.pc-head h2').getByText('Internet Archive').waitFor()
+      await p.fill('#pc-url', 'https://archive.org/details/Flickr-14937607461?ref=sample')
+      await click('pc:media')
+      await p.getByText('学习这条视频', { exact: true }).click({ timeout: 30000 })
+      assert.equal(
+        await p.inputValue('dialog input[name=url]'),
+        'https://archive.org/details/Flickr-14937607461',
+      )
+      await click('close')
       await click('home')
       await click('learnlink')
       await p.fill('dialog input[name=url]', 'https://archive.org/details/Flickr-14937607461')
@@ -118,7 +202,9 @@ const { chromium } = require('playwright'),
       console.log('PASS Archive URL to queue, inspect and reuse')
     }
     assert.deepEqual(errors, [])
-    console.log('PASS auth, scope, views, conflict, citations, two video seeks, queue, search, mobile')
+    console.log(
+      'PASS platform settings, encrypted key UI, OAuth start/cancel, scope, conflict, citations, seeks, queue, search, mobile',
+    )
   } catch (err) {
     await screenshot('failure')
     console.log(errors, (await p.locator('body').innerText()).slice(0, 400))
