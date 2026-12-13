@@ -15,13 +15,14 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 import desk_queue as tasks
+import media_cache
 import uvicorn
 from discovery import CAP, LABELS, link_ok, shortcuts
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse, Response
 from library import ROOT, connect, correct, fingerprint, search
 from model_keys import KEYS
-from platforms import capabilities
+from platforms import capabilities, tracks
 from settings import HOME, SETTINGS
 from study import attach, fresh, init, latest_failure, load
 from synthesis import get_rows
@@ -118,7 +119,7 @@ def session(scope):
 
 
 VIDEOS = {".mp4", ".mov", ".webm", ".m4v", ".avi", ".mkv", ".mpeg", ".mpg", ".wmv", ".ts"}
-AUDIO = {".mp3", ".m4a", ".aac", ".flac", ".wav", ".ogg"}
+AUDIO = {".weba", ".mp3", ".m4a", ".aac", ".flac", ".wav", ".ogg"}
 IMAGES = {".jpg", ".jpeg", ".webp", ".bmp", ".png"}
 
 
@@ -131,6 +132,7 @@ def media_type(uri):
 
 def sources(db):
     out = []
+    released = {r[0] for r in db.execute("SELECT source_id FROM managed_file WHERE state='released'")}
     for r in db.execute(
         """SELECT s.id,s.title,s.canonical_uri,count(*) AS total,max(a.end_ms) AS ms,
                 max(a.fingerprint=?) AS deep, substr(s.retrieved_at,1,10) AS date
@@ -139,6 +141,9 @@ def sources(db):
     ):
         v = dict(r)
         v["kind"] = media_type(v.pop("canonical_uri"))
+        if v["kind"] == "摘要" and v["ms"]:
+            v["kind"] = "字幕"
+        v["released"] = r["id"] in released
         out.append(v)
     return out
 
@@ -173,6 +178,7 @@ def overview(db, scope):
         history=history,
         docs=docs,
         worker=queue["worker"],
+        cache=media_cache.inventory(db),
         jobs=queue.get("jobs", []),
         **totals,
         platforms=capabilities(),
@@ -206,7 +212,9 @@ def queue_state(scope: str):
 @app.get("/api/cards")
 def cards(scope: str):
     with session(scope) as db:
-        return [dict(c, seal=seal(c)) for c in current(db)]
+        from related import annotate
+
+        return annotate(db, [dict(c, seal=seal(c)) for c in current(db)])
 
 
 @app.get("/api/search")
@@ -224,6 +232,9 @@ def detail(scope: str, mid: int):
         summary = st.get("summary") if fresh(db, st) else None
         return dict(
             id=mid,
+            target=st.get("target"),
+            assessment=st.get("assessment"),
+            downloaded=st.get("downloaded", 0),
             goal=st["goal"],
             mode=st["mode"],
             queries=st["queries"],
@@ -231,7 +242,7 @@ def detail(scope: str, mid: int):
             errors=st["errors"] + (latest_failure(db, mid) if st.get("summary") else []),
             state="证据已变" if st.get("summary") and not summary else st["state"],
             summary=summary,
-            links=shortcuts(st["queries"]) if st["mode"] == "web" else [],
+            links=shortcuts(st["queries"]) if st["queries"] and st["mode"] == "web" else [],
             refs=[
                 {k: r[k] for k in ("id", "source_id", "title", "body", "locator", "start_ms", "kind")}
                 for r in get_rows(db, st["matches"])
@@ -241,6 +252,7 @@ def detail(scope: str, mid: int):
                     title=c["title"],
                     url=c["url"],
                     provider=LABELS.get(c["provider"], c["provider"]),
+                    learnable=tracks.supported(c["provider"]),
                     reason=c["reason"],
                     state=c["status"],
                     source=c.get("source"),
@@ -268,6 +280,11 @@ def origin(scope: str, sid: int):
                 ),
             )
         )
+        clips = db.execute(
+            "SELECT c.segment_id,c.mime FROM retained_clip c JOIN active_segment a ON a.id=c.segment_id WHERE a.source_id=?",
+            (sid,),
+        ).fetchall()
+        s["clips"] = {r[0]: r[1] for r in clips}
         row = db.execute(
             "SELECT url,license,author FROM web_origin WHERE source_id=?", (sid,)
         ).fetchone()
@@ -306,6 +323,24 @@ def preview(p, mtime, kind):
 @app.get("/media/{scope}/{sid}/{part}")
 def media(scope: str, sid: int, part: str):
     with session(scope) as db:
+        if part.startswith(("sample-", "poster-")) and part[7:].isdigit():
+            from evidence_media import fragment
+
+            item = db.execute(
+                """SELECT c.* FROM retained_clip c JOIN active_segment a ON a.id=c.segment_id
+                WHERE a.source_id=? AND a.id=?""",
+                (sid, int(part[7:])),
+            ).fetchone()
+            if not item:
+                raise HTTPException(404)
+            if part.startswith("poster-"):
+                if not item["poster"]:
+                    raise HTTPException(404)
+                return Response(item["poster"], media_type="image/jpeg")
+            src = fragment(media_cache.folder(scope == "demo", tasks.FOLDER.parent), item["name"])
+            if not src.is_file() or fingerprint(src) != item["digest"]:
+                raise HTTPException(404)
+            return FileResponse(src, media_type=item["mime"])
         r = db.execute(
             "SELECT canonical_uri,independence_group FROM active_segment WHERE source_id=? LIMIT 1",
             (sid,),
@@ -322,7 +357,7 @@ def media(scope: str, sid: int, part: str):
         return Response(preview(p, st.st_mtime_ns, media_type(r[0])), media_type="image/jpeg")
     if part != "play":
         raise HTTPException(404)
-    return FileResponse(p)
+    return FileResponse(p, media_type="audio/webm" if p.suffix == ".weba" else None)
 
 
 @app.post("/api/act")
@@ -334,6 +369,18 @@ def act(scope: str, body: dict):
                 raise ValueError("仍有任务在处理或等待，请完成任务后再退出。")
             app.state.server.should_exit = True
             return dict(message="本地服务已关闭。")
+        if op == "retention":
+            media_cache.policy(db, body.get("id"), body.get("policy"))
+            return dict(message="保留方式已更新")
+        if op == "sweep":
+            from jobs_protocol import compute_lock
+
+            try:
+                with compute_lock(tasks.FOLDER):
+                    count = media_cache.sweep(db, scope == "demo", tasks.FOLDER.parent)
+            except (RuntimeError, OSError) as exc:
+                raise ValueError("请等待当前任务结束，再清理缓存。") from exc
+            return dict(message=f"已释放 {count} 个缓存文件")
         if op == "pick":
             n = tasks.pick(scope, body.get("vision", True))
             return dict(message=f"{n} 项导入已加入队列" if n else "未选择文件")
@@ -355,7 +402,14 @@ def act(scope: str, body: dict):
             n = attach(db, body["mid"], body["links"])
             return dict(message=f"已添加 {n} 条去重候选")
         job = tasks.submit(
-            db, scope, op, body.get("goal", ""), body.get("ids", []), body.get("refresh", False)
+            db,
+            scope,
+            op,
+            body.get("goal", ""),
+            body.get("ids", []),
+            body.get("refresh", False),
+            body.get("url", ""),
+            body.get("mode", "auto"),
         )
         return dict(message="已取消排队" if op == "cancel" else f"任务 {job} 已加入队列", job=job)
 

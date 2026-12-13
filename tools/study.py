@@ -17,7 +17,7 @@ from storage import migrate as init
 from storage import write
 from synthesis import archive_notes, choose, distill, get_rows, plan, snapshot
 
-VERSION = "study-5"
+VERSION = "study-6"
 
 
 def profile():
@@ -29,15 +29,21 @@ def profile():
     ).hexdigest()
 
 
-def create(db, goal, mode, video, local_ids=None, long_only=False):
+def create(db, goal, mode, video, local_ids=None, long_only=False, target=None, smart=False):
     init(db)
     goal = clean(goal, 180)
     if not goal:
         raise ValueError("请填写学习主题")
-    if mode == "web" and (re.search(r"://|[\\/]|@|(?:\d[ -]?){9}|sk-[\w-]{10,}", goal, re.I)):
+    if (
+        mode == "web"
+        and not target
+        and (re.search(r"://|[\\/]|@|(?:\d[ -]?){9}|sk-[\w-]{10,}", goal, re.I))
+    ):
         raise ValueError("请用公开主题词检索，不要填写路径、账号、网址或长数字。")
     st = dict(
         goal=goal,
+        target=target,
+        smart=smart,
         mode=mode,
         version=VERSION,
         profile=profile(),
@@ -191,7 +197,7 @@ def announce(db, st, c, sid):
         "INSERT OR REPLACE INTO candidate(mission_id,source_id,score,reason) VALUES(?,?,?,?)",
         (st["id"], sid, c["score"], c["reason"]),
     )
-    if c.get("status") in ("已读摘要", "已分析视频"):
+    if c.get("status") in ("已读摘要", "已分析视频", "已读字幕", "已读音频", "已读视频"):
         db.execute(
             "INSERT OR REPLACE INTO web_origin VALUES (?,?,?,?,?,?)",
             (sid, c["provider"], c["url"], c["title"], c["author"], c["license"]),
@@ -265,9 +271,28 @@ def import_clip(db, st, demo):
     if not media:
         raise ValueError("此平台未启用媒体处理。")
     print(f"获取候选视频 · {c['title']} · {c['file']['size'] / 1e6:.2f} MB", flush=True)
+    import media_cache
+
     cached = media.cached(c, folder)
-    path = cached or media.fetch(c, folder)
+    c["managed"] = not cached
     if not cached:
+        folder = media_cache.folder(demo)
+        cached = media.cached(c, folder)
+        if cached:
+            media_cache.reuse(db, cached)
+    speech = []
+    path = cached
+    if not cached:
+        if media.progressive:
+            from pipeline import Speech
+            from timeline import probe
+
+            with Speech(round(c["file"]["duration"] * 1000)) as pipe:
+                path = media.progressive(c, folder, pipe.feed)
+            speech = pipe.verified(probe(path)[1])
+        else:
+            path = media.fetch(c, folder)
+        media_cache.register(db, path, "video", c["url"])
         st["downloaded"] += c["file"]["size"]
     c["status"] = "待分析"
     save(db, st, "分析视频")
@@ -276,7 +301,15 @@ def import_clip(db, st, demo):
     ingest(
         db,
         path,
-        SimpleNamespace(skip_audio=False, ocr=False, vision=True, groups=4, device="auto", demo=demo),
+        SimpleNamespace(
+            skip_audio=False,
+            ocr=False,
+            vision=True,
+            groups=4,
+            device="auto",
+            demo=demo,
+            precomputed=speech,
+        ),
     )
     row = db.execute(
         """SELECT a.source_id FROM active_segment a WHERE a.canonical_uri=? AND a.kind='frames' LIMIT 1""",
@@ -285,6 +318,8 @@ def import_clip(db, st, demo):
     if not row:
         raise ValueError("没有获得有效的画面证据")
     sid = row[0]
+    if c.get("managed"):
+        media_cache.bind(db, path, sid)
     c.update(status="已分析视频", source=sid)
     with db:
         db.execute(
@@ -316,7 +351,13 @@ def execute(db, st, demo=False, redo=False):
         return render(db, st, demo)
 
     try:
-        if st["mode"] == "web":
+        if st.get("target"):
+            from direct import acquire
+
+            if not acquire(db, st, demo, save, announce):
+                return report()
+            sources = st["sources"]
+        elif st["mode"] == "web":
             if not st["queries"]:
                 save(db, st, "制定计划")
                 st["queries"], st["focus"], st["planner"] = plan(st["goal"])
@@ -330,7 +371,12 @@ def execute(db, st, demo=False, redo=False):
                 print("去重后候选", len(rows), "· 已读摘要", len(st["sources"]), flush=True)
             if st["video"]:
                 try:
-                    import_clip(db, st, demo)
+                    if st.get("smart"):
+                        from direct import smart_clip
+
+                        smart_clip(db, st, demo, save, announce)
+                    else:
+                        import_clip(db, st, demo)
                 except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as e:
                     st["errors"].append("视频尚未分析 · " + clean(e, 180))
                     for x in st["candidates"]:
@@ -347,6 +393,8 @@ def execute(db, st, demo=False, redo=False):
 
                     media = media_for(clip["provider"])
                     folder = HOME / "data" / ("demo-media" if demo else "online-media")
+                    if clip.get("managed"):
+                        folder = folder / "managed"
                     path = media.cached(clip, folder) if media else None
                     if not path:
                         raise ValueError("原片不存在或内容已变")
@@ -415,6 +463,17 @@ def execute(db, st, demo=False, redo=False):
         st["summary"] = None
         st["errors"].append(clean(str(e), 180))
         save(db, st, "可重试")
+    if st.get("summary"):
+        import evidence_media
+        import media_cache
+
+        try:
+            emit("progress", task=st["id"], phase="保留引用片段并检查缓存")
+            evidence_media.preserve(db, st, demo)
+            media_cache.sweep(db, demo)
+        except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as e:
+            st["errors"].append("笔记已发布，缓存维护未完成 · " + clean(str(e), 90))
+            save(db, st, st["state"])
     return report()
 
 
@@ -443,7 +502,7 @@ def attach(db, mid, lines):
     from discovery import platform_link
 
     st = load(db, mid)
-    if st["mode"] != "web":
+    if st["mode"] != "web" or st.get("target"):
         raise ValueError("仅可向联网任务补充候选。")
     known = {x["url"] for x in st["candidates"]}
     items = []
@@ -468,7 +527,7 @@ def attach(db, mid, lines):
     return len(items)
 
 
-def cached(db, goal, video, long_only=False):
+def cached(db, goal, video, long_only=False, smart=False):
     init(db)
     sql = """SELECT r.payload FROM study_record r JOIN mission m ON m.id=r.mission_id
        WHERE m.goal=? AND r.state IN ('草稿完成','存在冲突待核') AND m.created_at>=datetime('now','-1 day')
@@ -476,11 +535,13 @@ def cached(db, goal, video, long_only=False):
     for record in db.execute(sql, (clean(goal, 180),)):
         prev = json.loads(record[0])
         if (
-            prev.get("version") != VERSION
+            prev.get("target")
+            or prev.get("version") != VERSION
             or prev.get("profile") != profile()
             or prev["mode"] != "web"
             or prev["video"] != video
             or prev.get("long_only", False) != long_only
+            or prev.get("smart", False) != smart
         ):
             continue
         if fresh(db, prev) and (
@@ -497,7 +558,13 @@ def dispatch(db, args):
         return history(db)
     if args.action == "cards":
         return cards(db, args.query)
-    if args.action in ("retry", "report"):
+    if args.action == "link":
+        from direct import parse_link
+
+        c = parse_link(args.url)
+        st = create(db, args.goal, "web", True, target=dict(url=c["url"], mode=args.mode))
+        out = execute(db, st, args.demo)
+    elif args.action in ("retry", "report"):
         st = load(db, args.task)
         if args.action == "report":
             out = render(db, st, args.demo)
@@ -507,8 +574,9 @@ def dispatch(db, args):
     else:
         online = args.action == "study"
         long_only = online and args.long_video
-        video = online and (args.video or long_only)
-        prev = cached(db, args.goal, video, long_only) if online and not args.refresh else None
+        smart = online and getattr(args, "smart", False)
+        video = online and (args.video or long_only or smart)
+        prev = cached(db, args.goal, video, long_only, smart) if online and not args.refresh else None
         st = prev or create(
             db,
             args.goal,
@@ -516,11 +584,12 @@ def dispatch(db, args):
             video,
             None if online else args.sources,
             long_only=long_only,
+            smart=smart,
         )
         out = execute(db, st, args.demo)
     print(f"#{st['id']} · {st['state']} · {out}")
     for e in st["errors"][-3:]:
         print("提示 ·", e)
-    if not st.get("summary") and args.action != "report":
+    if not st.get("summary") and args.action != "report" and st["state"] != "预判完成":
         print("本次没有生成笔记，已有候选与证据已保留。")
     emit("done", task=st["id"], phase=st["state"])

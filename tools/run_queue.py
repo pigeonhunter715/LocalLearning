@@ -99,7 +99,7 @@ def execute(store, row, stop):
         if (
             not isinstance(spec, list)
             or not spec
-            or spec[0] not in ("deep", "add", "study", "notes", "retry")
+            or spec[0] not in ("deep", "link", "add", "study", "notes", "retry")
         ):
             raise ValueError("无法识别任务类型")
         cmd = (

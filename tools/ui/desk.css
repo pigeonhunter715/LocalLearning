@@ -507,6 +507,7 @@ button.line:hover {
 }
 .search input,
 input[type='text'],
+input[type='url'],
 textarea:not(#goal),
 select {
   border: 1px solid #d7e2de;
@@ -632,7 +633,8 @@ dialog label {
   margin: 14px 0;
 }
 dialog textarea,
-dialog input[type='text'] {
+dialog input[type='text'],
+dialog input[type='url'] {
   width: 100%;
   resize: vertical;
 }
@@ -863,4 +865,36 @@ footer {
   #clip {
     width: 100%;
   }
+}
+
+.preview-sample video,
+.preview-sample audio {
+  display: block;
+  margin-top: 10px;
+  max-width: 100%;
+  width: 100%;
+  max-height: 300px;
+}
+.preview-sample summary {
+  cursor: pointer;
+  color: var(--green);
+}
+.estimate {
+  margin-top: 12px;
+  padding: 14px 16px;
+  background: #f1f7f5;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.estimate small {
+  display: block;
+  margin-top: 6px;
+}
+.cache-list {
+  max-height: 40vh;
+  overflow: auto;
+}
+.cache-list select {
+  padding: 7px;
+  flex-shrink: 0;
 }

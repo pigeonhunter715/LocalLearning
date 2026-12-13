@@ -15,12 +15,16 @@ from storage import migrate, write
 
 def get_rows(db, ids):
     # Keep caller order, including repeated references, with a single SQLite statement.
-    return db.execute(
-        """SELECT a.*,s.title,s.policy_note FROM json_each(?) AS j
+    from related import evidence_rows
+
+    return evidence_rows(
+        db.execute(
+            """SELECT a.*,s.title,s.policy_note,(SELECT url FROM web_origin WHERE source_id=a.source_id) AS origin_key FROM json_each(?) AS j
         JOIN active_segment a ON a.id=j.value JOIN source s ON s.id=a.source_id
         ORDER BY j.key""",
-        (json.dumps(list(ids)),),
-    ).fetchall()
+            (json.dumps(list(ids)),),
+        )
+    )
 
 
 def snapshot(rows):

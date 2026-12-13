@@ -52,7 +52,7 @@ def asr():
     return recognize
 
 
-def vad(path, start_ms=0):
+def detect(stream, start_ms=0, progress=None):
     import sherpa_onnx as s
 
     c = s.VadModelConfig()
@@ -65,6 +65,50 @@ def vad(path, start_ms=0):
     if not c.validate():
         raise RuntimeError("Silero VAD config invalid")
     model = s.VoiceActivityDetector(c, buffer_size_in_seconds=60)
+    from collections import deque
+
+    history = deque(maxlen=1000)
+    cursor = 0
+    while True:
+        pcm = stream.read(c.silero_vad.window_size * 2)
+        if pcm:
+            block = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
+            history.append((cursor, block))
+            cursor += len(block)
+            if progress:
+                progress(round(cursor / 16))
+            model.accept_waveform(block)
+        else:
+            model.flush()
+        while not model.empty():
+            seg = model.front
+            start = int(seg.start)
+            samples = np.asarray(seg.samples, dtype="float32").copy()
+            model.pop()
+            # Keep up to 450 ms of pre-roll to prevent clipped initial consonants.
+            left = max(0, start - 7200)
+            right = min(cursor, start + len(samples) + 2880)
+            if history and left >= history[0][0]:
+                samples = np.concatenate(
+                    [
+                        raw[max(0, left - pos) : right - pos]
+                        for pos, raw in history
+                        if pos < right and pos + len(raw) > left
+                    ]
+                )
+                start = left
+            for k in range(0, len(samples), 400000):
+                a = samples[k : k + 400000]
+                yield (
+                    start_ms + round((start + k) / 16),
+                    start_ms + round((start + k + len(a)) / 16),
+                    a,
+                )
+        if not pcm:
+            break
+
+
+def vad(path, start_ms=0):
     cmd = [
         "ffmpeg",
         "-nostdin",
@@ -82,47 +126,9 @@ def vad(path, start_ms=0):
         "s16le",
         "pipe:1",
     ]
-    from collections import deque
-
-    history = deque(maxlen=1000)
-    cursor = 0
     with subprocess.Popen(cmd, stdout=subprocess.PIPE) as proc:
         try:
-            while True:
-                pcm = proc.stdout.read(c.silero_vad.window_size * 2)
-                if pcm:
-                    block = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
-                    history.append((cursor, block))
-                    cursor += len(block)
-                    model.accept_waveform(block)
-                else:
-                    model.flush()
-                while not model.empty():
-                    seg = model.front
-                    start = int(seg.start)
-                    samples = np.asarray(seg.samples, dtype="float32").copy()
-                    model.pop()
-                    # Keep up to 450 ms of pre-roll to prevent clipped initial consonants.
-                    left = max(0, start - 7200)
-                    right = min(cursor, start + len(samples) + 2880)
-                    if history and left >= history[0][0]:
-                        samples = np.concatenate(
-                            [
-                                raw[max(0, left - pos) : right - pos]
-                                for pos, raw in history
-                                if pos < right and pos + len(raw) > left
-                            ]
-                        )
-                        start = left
-                    for k in range(0, len(samples), 400000):
-                        a = samples[k : k + 400000]
-                        yield (
-                            start_ms + round((start + k) / 16),
-                            start_ms + round((start + k + len(a)) / 16),
-                            a,
-                        )
-                if not pcm:
-                    break
+            yield from detect(proc.stdout, start_ms)
             if proc.wait() != 0:
                 raise RuntimeError("ffmpeg音频解码失败")
         finally:

@@ -54,6 +54,8 @@ def media(p, args, cached_speech=(), cache=None, info=None):
     long = duration > timeline.SPAN
     if cached_speech:
         yield from cached_speech
+    elif not args.skip_audio and getattr(args, "precomputed", None):
+        yield from args.precomputed
     elif not args.skip_audio and any(v["codec_type"] == "audio" for v in st):
         print("语音分段与转写…", flush=True)
         if long:
@@ -139,6 +141,7 @@ def ingest(db, p, args):
     if not p.is_file():
         raise ValueError("请指定文件")
     doc = p.suffix.lower() in (".md", ".txt", ".srt", ".vtt", ".docx", ".pdf")
+    captions = p.suffix.lower() in (".srt", ".vtt")
     info = None if doc or p.suffix.lower() in IMAGE_EXTENSIONS else timeline.probe(p)
     duration = info[1] if info else 0
     digest = fingerprint(p)
@@ -154,6 +157,8 @@ def ingest(db, p, args):
             image=p.suffix.lower() in IMAGE_EXTENSIONS,
         )
     )
+    if captions:
+        config = "timed-v1"
     if duration > timeline.SPAN:
         config += f"-chap1-{timeline.SPAN}-{SETTINGS.chapters.visual_groups}"
         legacy = None
@@ -171,7 +176,21 @@ def ingest(db, p, args):
     if cached:
         print("复用语音片段", len(cached))
     cache = HOME / "data" / "staging" / ("demo" if args.demo else "local") / (digest + "-" + config)
-    content = list(passages(p) if doc else media(p, args, [tuple(r)[:6] for r in cached], cache, info))
+    if captions:
+        from captions import LIMIT, parse
+
+        if p.stat().st_size > LIMIT:
+            raise ValueError("字幕超过 8 MB")
+        try:
+            content = parse(p.read_bytes(), p.suffix.lower()[1:])
+            duration = max(r[3] for r in content)
+        except ValueError:
+            print("未能解析时间轴，按文本导入。", flush=True)
+            content = list(passages(p))
+    else:
+        content = list(
+            passages(p) if doc else media(p, args, [tuple(r)[:6] for r in cached], cache, info)
+        )
     content.sort(key=lambda x: x[2] if x[2] is not None else -1)
     if fingerprint(p) != digest:
         raise RuntimeError("文件已改变，请重试")

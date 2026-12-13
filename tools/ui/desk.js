@@ -122,7 +122,7 @@ function bar() {
     `<b><i class="dot"></i>本地服务已连接</b><small>${scope === 'mine' ? '已授权 Codex ' + state.shared + ' 张卡' : '演示库与个人库隔离'}</small>${btn('platforms', '平台与运行设置', 'link', 'world')}<br>${btn('about', '使用与隐私', 'link', 'info')} ${btn('stop', '退出', 'link')}`
 }
 function cover(s, wide = true) {
-  return s && ['视频', '图片'].includes(s.kind)
+  return s && !s.released && ['视频', '图片'].includes(s.kind)
     ? `<img class="thumb" alt="" loading="lazy" src="/media/${scope}/${s.id}/thumb">`
     : `<span class="glyph ${wide ? 'wide ' : ''}${s?.kind === '摘要' ? 'blue' : ''}">${icon(s?.kind === '摘要' ? 'world' : s?.kind === '音频' ? 'play' : 'paper', wide ? 24 : 20)}</span>`
 }
@@ -153,10 +153,10 @@ function composer() {
   return `<section class="hero"><h2>今天想学什么？</h2><p>${online ? '从公开资料中筛选证据，回到本机整理笔记。' : '从本地资料中提炼知识，每条笔记都能追溯到原文或画面。'}</p>
  <div class="compose"><textarea id="goal" aria-label="学习目标" maxlength="180" rows="2" placeholder="例如，延时摄影中如何用固定参照物表现云层的变化？">${e(draft)}</textarea>
  <div class="between"><div class="buttons"><div class="seg">${btn('mode:notes', '本地归纳', !online ? 'on' : '', 'library')}${btn('mode:web', '联网学习', online ? 'on' : '', 'world')}</div>
- ${online ? '' : btn('select', filter ? '已选 ' + filter.split(',').length + ' 份' : '指定来源', 'link')}</div><button data-do="start" class="primary">开始学习 ${icon('send')}</button></div></div>
+ ${btn('learnlink', '指定链接', 'link', 'world')}${online ? '' : btn('select', filter ? '已选 ' + filter.split(',').length + ' 份' : '指定来源', 'link')}</div><button data-do="start" class="primary">开始学习 ${icon('send')}</button></div></div>
  ${
    online
-     ? `<div class="notice"><label class="video-limit">视频获取 <select id="clip" aria-label="视频获取"><option value="web">只检索和读摘要</option><option value="video">分析一个开放视频</option><option value="long-video">只选长视频（超过 ${state.limits.chapter / 60} 分钟）</option></select></label> <small>最多 ${state.clipMB} MB · ${state.limits.duration / 60} 分钟，长视频逐章归纳</small> <label><input type="checkbox" id="refresh"> 重新检索</label></div><div class="notice">请只填公开主题。检索词会发往 ${e(
+     ? `<div class="notice"><label class="video-limit">视频获取 <select id="clip" aria-label="视频获取"><option value="web">只检索和读摘要</option><option value="smart">自动选轨学习一个开放条目</option><option value="video">分析一个开放视频</option><option value="long-video">只选长视频（超过 ${state.limits.chapter / 60} 分钟）</option></select></label> <small>最多 ${state.clipMB} MB · ${state.limits.duration / 60} 分钟，长视频逐章归纳</small> <label><input type="checkbox" id="refresh"> 重新检索</label></div><div class="notice">请只填公开主题。检索词会发往 ${e(
          state.platforms
            .filter((x) => x.search)
            .map((x) => x.name)
@@ -221,11 +221,26 @@ function notebook(d) {
     .join('')
   return `<div class="notice ${d.missing ? 'warn' : ''}">${e(d.review)}${d.reused ? ' · 已恢复 ' + d.reused + ' 章' : ''}</div><h3>全片提要</h3>${d.overview.map(note).join('')}<h3>分章笔记</h3>${parts}`
 }
+const volume = (n) =>
+  n >= 1073741824
+    ? (n / 1073741824).toFixed(2) + ' GiB'
+    : n >= 1e6
+      ? (n / 1e6).toFixed(2) + ' MB'
+      : Math.ceil(n / 1000) + ' KB'
+function estimate(t) {
+  const x = t.assessment
+  if (!x) return ''
+  return `<div class="estimate"><strong>${e(x.title)}</strong><small>${fmt(x.duration)} · 标题与目标词重合度 ${x.overlap}% · 可选轨道 ${e(x.tracks.join('、') || '无')}</small>
+ <small>${e(x.advice || '')}${x.known ? btn('source:' + x.known, '查看已有材料', 'link') : ''}</small>
+ <p>${e(x.reason)}${x.choice ? ' · ' + (t.state === '预判完成' ? '建议' : '选择') + e(x.choice) : ''}${x.automatic ? '（自动字幕）' : ''}</p>
+ <small>${x.size ? '预计 ' + volume(x.size) : '平台未提供准确大小'} · 本次获取 ${volume(t.downloaded)}${x.parallel ? ' · 已在下载时分段转写' : ''}</small>
+ ${t.target ? btn('learnlink:' + encodeURIComponent(t.target.url) + ':' + t.id, '选择方式学习', 'link') : ''}</div>`
+}
 function task(t) {
   const d = t.summary
   return `<div class="flow"><div class="between">${back()}${btn('retry:' + t.id, '重新处理', 'outline')}</div>
  <section class="panel"><h2>${e(t.goal)}</h2><div class="meta">${chip(t.state)}<small>任务 ${t.id}　·　${e(t.started)}　·　${t.refs.length} 段证据</small></div>
- ${t.queries.length ? `<p class="sub">检索词　${e(t.queries.join(' / '))}</p>` : ''}${t.errors.map((x) => `<div class="notice warn">${e(x)}</div>`).join('')}</section>
+ ${estimate(t)}${t.queries.length ? `<p class="sub">检索词　${e(t.queries.join(' / '))}</p>` : ''}${t.errors.map((x) => `<div class="notice warn">${e(x)}</div>`).join('')}</section>
  <section class="details"><div class="panel"><div class="between"><h2>学习笔记</h2>${btn('taskcards:' + t.id, '复核知识卡', 'link')}</div>
  ${
    d
@@ -244,14 +259,18 @@ function task(t) {
          .map(([k, title]) => `<h3>${title}</h3><p class="sub">${e(d[k])}</p>`)
          .join('') +
        '<small>模型归纳需复核。不同来源组也可能引用同一原始材料。</small>'
-     : '当前无有效笔记，检查证据后可重新处理。'
+     : t.state === '预判完成'
+       ? '仅检查了公开信息，未下载媒体。可选择学习方式继续。'
+       : '当前无有效笔记，检查证据后可重新处理。'
  }</div>
  <section class="panel"><h2>引用与出处</h2>${t.refs.map((r) => `<div id="s${r.id}">${ref(r)}</div>`).join('')}</section></section>
  ${
-   t.mode === 'web'
-     ? `<section class="panel"><div class="between"><h2>候选资料 · ${t.candidates.length}</h2>${btn('attach:' + t.id, '补充视频链接', 'outline')}</div><div class="meta">继续搜索　${t.links.map(([name, url]) => link(url, name)).join('　')}</div>
- <p class="sub">仅线索的链接不会进入归纳。外部网站在点击后打开。</p>${t.candidates.map((c) => `<div class="line"><div class="copy">${link(c.url, c.title)}<small>${e(c.provider)} · ${e(c.reason)}</small></div>${c.source ? btn('source:' + c.source, c.state, 'link') : chip(c.state)}</div>`).join('')}</section>`
-     : ''
+   t.target
+     ? `<section class="panel">${link(t.target.url, '查看指定来源')}</section>`
+     : t.mode === 'web'
+       ? `<section class="panel"><div class="between"><h2>候选资料 · ${t.candidates.length}</h2>${btn('attach:' + t.id, '补充视频链接', 'outline')}</div><div class="meta">继续搜索　${t.links.map(([name, url]) => link(url, name)).join('　')}</div>
+ <p class="sub">仅线索的链接不会进入归纳。外部网站在点击后打开。</p>${t.candidates.map((c) => `<div class="line"><div class="copy">${link(c.url, c.title)}<small>${e(c.provider)} · ${e(c.reason)}</small></div>${c.learnable ? btn('learnlink:' + encodeURIComponent(c.url) + ':' + t.id, '学这条', 'link') : ''}${c.source ? btn('source:' + c.source, c.state, 'link') : chip(c.state)}</div>`).join('')}</section>`
+       : ''
  }</div>`
 }
 function searchBar(label) {
@@ -261,26 +280,71 @@ function library(found) {
   const docs = state.docs.filter((x) => !q || x.title.toLowerCase().includes(q.toLowerCase()))
   return `<div class="flow">${searchBar('搜索标题、原文与视频片段')}
  ${q ? `<section class="panel"><h2>匹配的证据</h2>${found.map(ref).join('') || '<p>没有匹配的关键词。</p>'}</section>` : ''}
- <div class="between"><h2>资料 <small>${docs.length}</small></h2>${btn('pick', '选择文件', 'link', 'upload')}</div><div class="sourceGrid">${docs.map((x) => docRow(x, true)).join('') || empty('library', '当前没有匹配的资料', '可导入本地视频、音频、文档和图片。')}</div></div>`
+ <div class="between"><h2>资料 <small>${docs.length}</small></h2><div class="buttons">${btn('cache', '缓存管理', 'outline')}${btn('pick', '选择文件', 'link', 'upload')}</div></div><div class="sourceGrid">${docs.map((x) => docRow(x, true)).join('') || empty('library', '当前没有匹配的资料', '可导入本地视频、音频、文档和图片。')}</div></div>`
+}
+function retained(s, r) {
+  const mime = s.clips?.[r.id]
+  if (!mime) return ''
+  const base = `/media/${scope}/${s.id}/`,
+    video = mime.startsWith('video'),
+    el = video ? 'video' : 'audio'
+  return `<details class="preview-sample"><summary>回看引用片段 · 最多 6 秒</summary><${el} controls preload="none" ${video ? 'poster="' + base + 'poster-' + r.id + '"' : ''} src="${base}sample-${r.id}"></${el}></details>`
+}
+function timestamp(s, r) {
+  if (r.start_ms == null) return e(r.locator)
+  const title = fmt(r.start_ms) + ' – ' + fmt(r.end_ms)
+  if (s.kind === '字幕' || s.released) {
+    if (s.origin) {
+      const u = new URL(s.origin.url)
+      if (/(bilibili|youtube)\.com$/.test(u.hostname)) {
+        u.searchParams.set('t', Math.floor(r.start_ms / 1000))
+        return link(u, title)
+      }
+    }
+    return title
+  }
+  return btn('seek:' + r.id, title, 'link', 'play')
 }
 function source(s) {
   const url = '/media/' + scope + '/' + s.id + '/play'
-  const player =
-    s.kind === '视频' || s.kind === '音频'
+  const player = s.released
+    ? '<p class="sub">完整缓存已释放，文字证据和已保存的片段仍可查看。</p>'
+    : s.kind === '视频' || s.kind === '音频'
       ? `<${s.kind === '视频' ? 'video' : 'audio'} controls preload="metadata" id="player" src="${url}"></${s.kind === '视频' ? 'video' : 'audio'}>`
       : s.kind === '图片'
         ? `<img alt="资料图片" src="${url}">`
         : ''
-  return `<div class="flow"><div class="between">${back()}<div class="buttons">${s.kind === '视频' ? btn('deep:' + s.id, s.deep ? '复用镜头深读' : '开始镜头深读', 'outline') : ''}${btn('learn:' + s.id, '用这份资料学习', 'primary')}</div></div>
+  return `<div class="flow"><div class="between">${back()}<div class="buttons">${!s.released && s.kind === '视频' ? btn('deep:' + s.id, s.deep ? '复用镜头深读' : '开始镜头深读', 'outline') : ''}${btn('learn:' + s.id, '用这份资料学习', 'primary')}</div></div>
  <div class="details"><div class="stick panel viewer"><h2>${e(s.title)}</h2><small>来源 ${s.id} · ${s.kind} · ${s.total} 段证据</small>${player}
  ${s.origin ? `<div class="sub">${link(s.origin.url, '公开来源')} · ${e(s.origin.author)}　${e(s.origin.license)}</div>` : ''}
- ${s.kind === '视频' ? '<p class="sub">点击右侧时间定位原片。视觉结论来自抽样，像素测量不能单独证明运镜或因果。</p>' : ''}
+ ${!s.released && s.kind === '视频' ? '<p class="sub">点击右侧时间定位原片。视觉结论来自抽样，像素测量不能单独证明运镜或因果。</p>' : ''}
  ${s.items
    .filter((x) => x.extractor === 'adaptive-cuts')
    .map((r) => `<div class="quote">${e(r.body)}</div>`)
    .join('')}</div>
  <section class="panel"><div class="between"><h2>证据片段</h2><select id="kind" aria-label="证据类型"><option value="">全部类型</option>${s.deep ? '<option value="deep">镜头深读</option>' : ''}${[...new Set(s.items.map((x) => x.kind))].map((k) => `<option value="${k}">${names[k]}</option>`).join('')}</select></div>
- ${s.items.map((r) => `<div id="r${r.id}" data-kind="${r.kind}" data-deep="${r.deep}" class="ev"><div class="between"><div class="meta">${chip(names[r.kind])} #${r.id} ${r.deep ? ' · 深读' : ''}${r.extractor === 'reviewed' ? ' · 已修订' : ''}</div>${r.start_ms == null ? e(r.locator) : btn('seek:' + r.id, fmt(r.start_ms) + ' – ' + fmt(r.end_ms), 'link', 'play')}</div><p>${e(r.body)}</p>${btn('correct:' + r.id, '修订证据', 'link')}</div>`).join('')}</section></div></div>`
+ ${s.items.map((r) => `<div id="r${r.id}" data-kind="${r.kind}" data-deep="${r.deep}" class="ev"><div class="between"><div class="meta">${chip(names[r.kind])} #${r.id} ${r.deep ? ' · 深读' : ''}${r.extractor === 'reviewed' ? ' · 已修订' : ''}</div>${timestamp(s, r)}</div><p>${e(r.body)}</p>${retained(s, r)}${btn('correct:' + r.id, '修订证据', 'link')}</div>`).join('')}</section></div></div>`
+}
+function singleCard(c, withTitle = true) {
+  return `<div class="panel"><div class="between"><div class="meta">${chip(statuses[c.state])} ${c.shared ? chip('已授权 Codex') : ''}<small>卡片 ${c.id} · ${c.groups} 个来源组</small></div>${btn('task:' + c.task, '任务 ' + c.task, 'link', 'right')}</div>${withTitle ? `<h3>${e(c.text)}</h3>` : ''}
+ ${(c.compare || [])
+   .map((id) => cardList.find((item) => item.id === id))
+   .filter(Boolean)
+   .map(
+     (other) =>
+       `<div class="notice warn">数字或措辞不同，建议核对　${e(other.text)} ${btn('task:' + other.task, '查看出处', 'link')}</div>`,
+   )
+   .join('')}
+ <details ${c.state === 'contested' ? 'open' : ''}><summary>查看引用 · ${c.evidence.length}</summary>${c.evidence.map(ref).join('')}</details><div class="buttons">
+ ${c.state !== 'reviewed' ? btn('decide:' + c.id + ':reviewed', '复核通过', 'outline') : btn('decide:' + c.id + ':draft', '撤回复核', 'outline')}
+ ${c.state !== 'contested' ? btn('decide:' + c.id + ':contested', '标记存疑', 'link') : btn('task:' + c.task, '查看对照', 'link')}
+ ${scope === 'mine' && c.state === 'reviewed' ? btn('decide:' + c.id + ':' + (c.shared ? 'private' : 'share'), c.shared ? '撤销授权' : '允许 Codex 查询', 'outline', 'lock') : ''}</div></div>`
+}
+function cardGroup(items) {
+  const c = items[0]
+  if (items.length === 1) return singleCard(c)
+  return `<section class="panel"><div class="meta">${chip('相同结论')}<small>${items.length} 张卡 · ${c.independent} 个来源组 · 每张卡独立复核和授权</small></div><h3>${e(c.text)}</h3>
+ <details ${items.some((x) => x.state === 'contested') ? 'open' : ''}><summary>展开各条引用与复核记录</summary>${items.map((x) => singleCard(x, false)).join('')}</details></section>`
 }
 function cards() {
   const visible = cardList.filter(
@@ -288,19 +352,16 @@ function cards() {
       (!param || (param === 'conflict' ? c.state === 'contested' : c.task === Number(param))) &&
       (!q || c.text.toLowerCase().includes(q.toLowerCase())),
   )
+  const groups = new Map()
+  for (const c of visible) {
+    const key = param || q ? c.id : c.group
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(c)
+  }
   return `<div class="flow">${searchBar('输入知识卡关键词')}<div class="between"><div class="buttons">${btn('cards', '全部 ' + state.cards, !param ? 'primary' : 'outline')}${btn('conflicts', '待核对 ' + state.contested, param === 'conflict' ? 'primary' : 'outline')}${param && param !== 'conflict' ? chip('任务 ' + param) : ''}</div>${btn('about', 'Codex 读取范围', 'link', 'lock')}</div>
  ${
-   visible
-     .map(
-       (
-         c,
-       ) => `<div class="panel"><div class="between"><div class="meta">${chip(statuses[c.state])} ${c.shared ? chip('已授权 Codex') : ''}<small>卡片 ${c.id} · ${c.groups} 个来源组</small></div>${btn('task:' + c.task, '任务 ' + c.task, 'link', 'right')}</div><h3>${e(c.text)}</h3>
- <details ${c.state === 'contested' ? 'open' : ''}><summary>查看引用 · ${c.evidence.length}</summary>${c.evidence.map(ref).join('')}</details><div class="buttons">
- ${c.state !== 'reviewed' ? btn('decide:' + c.id + ':reviewed', '复核通过', 'outline') : btn('decide:' + c.id + ':draft', '撤回复核', 'outline')}
- ${c.state !== 'contested' ? btn('decide:' + c.id + ':contested', '标记存疑', 'link') : btn('task:' + c.task, '查看对照', 'link')}
- ${scope === 'mine' && c.state === 'reviewed' ? btn('decide:' + c.id + ':' + (c.shared ? 'private' : 'share'), c.shared ? '撤销授权' : '允许 Codex 查询', 'outline', 'lock') : ''}</div></div>`,
-     )
-     .join('') || empty('cards', '没有符合条件的知识卡', '已失效的证据不会继续用于查询。')
+   [...groups.values()].map(cardGroup).join('') ||
+   empty('cards', '没有符合条件的知识卡', '已失效的证据不会继续用于查询。')
  }</div>`
 }
 function seek(id, scroll = true) {
@@ -309,6 +370,8 @@ function seek(id, scroll = true) {
   if (!r) return
   document.querySelectorAll('.ev').forEach((x) => x.classList.toggle('selected', x.id === 'r' + id))
   if (p && r.start_ms != null) p.currentTime = r.start_ms / 1000
+  const sample = $('#r' + id + ' .preview-sample')
+  if (!p && sample) sample.open = true
   if (scroll) $('#r' + id).scrollIntoView({ block: 'center' })
   else if (p && innerWidth < 920) p.scrollIntoView({ block: 'center' })
 }
@@ -375,6 +438,58 @@ async function go(dest) {
 async function click(code) {
   const [op, a, b] = code.split(':'),
     i = Number(a)
+  if (op === 'learnlink') {
+    const target = b ? state.history.find((x) => x.id === Number(b))?.goal || '' : draft
+    return show(
+      '学习指定链接',
+      `<label>视频链接<input type="url" required name="url" maxlength="2000" placeholder="https://…" value="${e(a ? decodeURIComponent(a) : '')}"></label>
+    <label>学习目标（可选）<textarea name="goal" rows="2" maxlength="180" placeholder="按顺序梳理主要知识点和操作步骤">${e(target)}</textarea></label>
+    <label>学习方式　<select name="mode"><option value="auto">自动选择</option><option value="inspect">只做预判</option><option value="subtitle">仅字幕</option><option value="audio">仅音频</option><option value="video">视频与画面</option></select></label>
+    <p class="sub">支持 B 站 BV 链接、YouTube 和 Internet Archive 单条公开内容。请确认你有权使用。目标仅用于本地分析，访问平台时不读取登录信息。</p>
+    <small>自动选择会先找字幕，再找独立音轨，最后尝试视频。涉及画面时优先视频。仅字幕、仅音频不会自动下载整部视频。</small>`,
+      '加入队列',
+      (f) => run('link', Object.fromEntries(f), 'jobs'),
+    )
+  }
+  if (op === 'cache') {
+    const c = state.cache,
+      policies = { normal: '普通', valuable: '高价值', keep: '收藏' }
+    const rows = c.files
+      .map(
+        (r) =>
+          `<div class="line"><div class="copy"><strong>${e(r.title)}</strong><small>${volume(r.size)} · ${r.state !== 'ready' ? '待完成，保留' : r.reason || (r.expires ? new Date(r.expires * 1000).toLocaleDateString() + ' 到期' : '长期保留')}</small></div>${
+            r.sid
+              ? `<select aria-label="保留方式 ${r.sid}" name="file${r.sid}">${Object.entries(policies)
+                  .map(
+                    ([k, v]) =>
+                      `<option value="${k}" ${k === r.policy ? 'selected' : ''}>${v}</option>`,
+                  )
+                  .join('')}</select>`
+              : ''
+          }</div>`,
+      )
+      .join('')
+    const before = scope
+    return show(
+      '缓存管理',
+      `<p>完整缓存 ${volume(c.total)} / ${volume(c.limit)}　·　证据片段 ${volume(c.proofs)}</p>
+    <small>普通保留 ${c.normal} 天，高价值保留 ${c.valuable} 天，收藏长期保留。学习成功后检查到期和容量，超限优先释放普通缓存。仅管理新版下载。原件、笔记和证据片段不参与清理。</small>
+    <div class="cache-list">${rows || '<p>暂无托管缓存</p>'}</div>
+    ${c.proposed ? `<label><input type="checkbox" name="sweep"> 保存后检查并清理到期或超限缓存，当前预计可释放 ${volume(c.proposed)}</label>` : ''}`,
+      '保存',
+      async (f) => {
+        for (const r of c.files) {
+          const policy = f.get('file' + r.sid)
+          if (before !== scope) return
+          if (policy && policy !== r.policy) await api('act', { op: 'retention', id: r.sid, policy })
+        }
+        if (before !== scope) return
+        if (f.has('sweep')) return run('sweep')
+        await render()
+        toast('保留方式已保存')
+      },
+    )
+  }
   if (op === 'more') {
     historySize += 30
     view.innerHTML = jobs()
@@ -390,6 +505,7 @@ async function click(code) {
           p.abstracts && '开放摘要',
           p.media && '开放视频',
           p.links && '链接导入',
+          p.direct && '指定链接学习',
           p.shortcut && '网页入口',
           p.needs_key && '自动检索缺少密钥',
         ].filter(Boolean)
@@ -406,7 +522,7 @@ async function click(code) {
   if (op === 'about')
     return show(
       '使用与隐私',
-      '<p>本地资料、抽帧、转写和归纳保存在本机。联网学习会向检索服务发送主题词。外部链接在点击后访问。</p><p>个人库的复核和授权是两个步骤。只有主动授权的卡片及引用片段能被只读 MCP 查询。查询结果可能进入 Codex 对话。撤回只影响后续查询。</p><p>遇到模型误判可修订证据，再重新处理任务。演示库不向 Codex 提供内容。</p>',
+      '<p>本地资料、抽帧、转写和归纳保存在本机。联网学习会向检索服务发送主题词。指定链接任务会访问所选平台，目标留在本机。</p><p>个人库的复核和授权是两个步骤。只有主动授权的卡片及引用片段能被只读 MCP 查询。查询结果可能进入 Codex 对话。撤回只影响后续查询。</p><p>遇到模型误判可修订证据，再重新处理任务。演示库不向 Codex 提供内容。</p>',
       '知道了',
       () => {},
     )
@@ -526,7 +642,7 @@ async function click(code) {
     const online =
       op === 'retry'
         ? state.history.find((t) => t.id === i)?.mode === 'web'
-        : ['study', 'retry'].includes(state.jobs.find((j) => j.id === i)?.kind)
+        : ['study', 'link', 'retry'].includes(state.jobs.find((j) => j.id === i)?.kind)
     return show(
       '重新处理任务',
       `<p>${online ? '原任务可能再次向公开服务发送检索词。' : '将按原设置重新执行。'}重新归纳会生成新卡片，旧卡和授权不再生效。</p>`,

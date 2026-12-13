@@ -42,6 +42,11 @@ def load(config_dir: Path):
         or not 1 <= data["chapters"]["visual_groups"] <= 24
     ):
         raise ValueError("章节长度应为 300 至 600 秒，每章画面抽样应为 1 至 24 组。")
+    if (
+        data["cache"]["valuable_days"] < data["cache"]["normal_days"]
+        or data["cache"]["proofs_per_source"] > 40
+    ):
+        raise ValueError("高价值材料保留天数不能更短，每份材料最多保留 40 组证据。")
     if data["models"]["split_min_mib"] > data["models"]["cuda_min_mib"]:
         raise ValueError("混合模式的显存阈值应不高于 CUDA 阈值")
     if not isinstance(data["search"]["enabled"], list) or not all(

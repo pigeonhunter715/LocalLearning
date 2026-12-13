@@ -27,6 +27,7 @@ class MediaAccess:
     inspect: Callable[[dict], dict | None]
     fetch: Callable[[dict, Path], Path]
     cached: Callable[[dict, Path], Path | None]
+    progressive: Callable[[dict, Path, Callable[[bytes], None]], Path] | None = None
 
 
 @dataclass(frozen=True)

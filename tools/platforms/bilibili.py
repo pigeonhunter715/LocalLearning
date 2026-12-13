@@ -1,5 +1,5 @@
 import re
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode
 
 from .base import Platform
 
@@ -10,7 +10,11 @@ def parse(u):
     if not re.fullmatch("/video/BV[A-Za-z0-9]{10}/?", u.path):
         return None
     code = u.path.split("/")[2]
-    return code, "https://www.bilibili.com/video/" + code
+    part = parse_qs(u.query).get("p", ["1"])[0]
+    if not re.fullmatch("[1-9][0-9]{0,3}", part):
+        return None
+    suffix = "?p=" + part if part != "1" else ""
+    return code + suffix, "https://www.bilibili.com/video/" + code + suffix
 
 
 def shortcut(topic):

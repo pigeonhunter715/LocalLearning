@@ -24,12 +24,15 @@ def enabled():
 
 
 def capabilities():
+    from .tracks import supported
+
     return [
         dict(
             code=p.code,
             name=p.name,
             search=p.ready(),
             links=bool(p.parse),
+            direct=supported(p.code),
             media=bool(p.media),
             abstracts=p.abstracts,
             shortcut=bool(p.shortcut),

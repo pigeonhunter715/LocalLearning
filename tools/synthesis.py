@@ -78,7 +78,7 @@ def choose(db, goal, sources=None, limit=8):
         ):
             meta = db.execute(
                 """SELECT id,kind,body,extractor FROM active_segment WHERE source_id=?
-                AND (fingerprint LIKE ? OR kind IN ('speech','ocr')) ORDER BY start_ms,id""",
+                AND (fingerprint LIKE ? OR kind IN ('speech','subtitle','ocr')) ORDER BY start_ms,id""",
                 (sid, KEYS.deep + "-%"),
             ).fetchall()
             if meta:
@@ -88,7 +88,7 @@ def choose(db, goal, sources=None, limit=8):
                         key=lambda x: (
                             x["kind"] == "measurement",
                             -len(tokens(goal) & tokens(x["body"])),
-                            x["kind"] not in ("speech", "ocr"),
+                            x["kind"] not in ("speech", "subtitle", "ocr"),
                         ),
                     )
                     if not any(x["kind"] == "frames" for x in meta):

@@ -64,7 +64,16 @@ def enqueue(scope, label, spec):
         ).lastrowid
 
 
-def submit(db, scope, cmd, value="", ids=None, refresh=False):
+def submit(db, scope, cmd, value="", ids=None, refresh=False, url="", mode="auto"):
+    if cmd == "link":
+        from direct import MODES, parse_link
+
+        c = parse_link(url)
+        goal = clean(value, 180) or "按顺序梳理主要知识点和操作步骤"
+        if mode not in MODES or goal.startswith("-"):
+            raise ValueError("请选择学习方式并检查目标")
+        return enqueue(scope, "指定链接 · " + goal, ["link", c["url"], "--goal", goal, "--mode", mode])
+
     if ids is None:
         ids = []
     if (
@@ -73,7 +82,7 @@ def submit(db, scope, cmd, value="", ids=None, refresh=False):
         or not all(type(i) is int and 0 < i < 2**31 for i in ids)
     ):
         raise ValueError("来源编号无效")
-    if cmd in ("web", "video", "long-video", "notes"):
+    if cmd in ("web", "video", "long-video", "smart", "notes"):
         goal = clean(value, 180)
         if not normalize_query(goal) or goal.startswith("-"):
             raise ValueError("请输入学习主题。")
@@ -89,7 +98,7 @@ def submit(db, scope, cmd, value="", ids=None, refresh=False):
         else:
             args = (
                 ["study", goal]
-                + (["--" + cmd] if cmd in ("video", "long-video") else [])
+                + (["--" + cmd] if cmd in ("video", "long-video", "smart") else [])
                 + (["--refresh"] if refresh else [])
             )
         return enqueue(scope, goal, args)

@@ -15,7 +15,9 @@ from settings import HOME
 
 
 def main():
-    parser = argparse.ArgumentParser(description="本地学习 · 仅 study 和联网任务重试会访问公开检索接口")
+    parser = argparse.ArgumentParser(
+        description="本地学习 · 仅 link、study 和联网任务重试会访问公开检索接口"
+    )
     parser.add_argument("--demo", action="store_true", help="使用独立演示库")
     sub = parser.add_subparsers(dest="action", required=True)
     imp = sub.add_parser("add", help="导入本地视频、音频、文档或图片")
@@ -39,8 +41,17 @@ def main():
     q = sub.add_parser("find", help="检索带时间或位置的证据")
     q.add_argument("query")
     q.add_argument("--semantic", action="store_true", help="使用本地混合检索")
+    link = sub.add_parser("link", help="按指定公开视频链接学习")
+    link.add_argument("url")
+    link.add_argument("--goal", default="按顺序梳理主要知识点和操作步骤")
+    link.add_argument(
+        "--mode", choices=["auto", "subtitle", "audio", "video", "inspect"], default="auto"
+    )
     study = sub.add_parser("study", help="联网搜索公开主题并在本地归纳")
     study.add_argument("goal")
+    study.add_argument(
+        "--smart", action="store_true", help="自动选择一个开放条目的字幕、独立音轨或画面"
+    )
     study.add_argument("--refresh", action="store_true", help="跳过24小时缓存，重新检索")
     cards = sub.add_parser("cards", help="按主题或词语找到已生成且证据仍有效的知识卡")
     cards.add_argument("query", nargs="?", default="")
@@ -64,7 +75,9 @@ def main():
     args = parser.parse_args()
     for folder in ("data", "reports", "logs"):
         (HOME / folder).mkdir(parents=True, exist_ok=True)
-    heavy = args.action in ("add", "study", "retry", "notes", "deep", "index") or getattr(
+    if getattr(args, "smart", False) and (args.video or args.long_video):
+        study.error("--smart 与 --video、--long-video 不能同时使用")
+    heavy = args.action in ("add", "link", "study", "retry", "notes", "deep", "index") or getattr(
         args, "semantic", False
     )
     with (
@@ -78,7 +91,7 @@ def main():
                 raise ValueError("请提供小于 64 KB 的 UTF-8 链接清单")
             print("已添加候选", attach(db, args.task, args.file.read_text(encoding="utf-8-sig")))
             return
-        if args.action in ("study", "notes", "history", "retry", "report", "cards"):
+        if args.action in ("link", "study", "notes", "history", "retry", "report", "cards"):
             from study import dispatch
 
             return dispatch(db, args)

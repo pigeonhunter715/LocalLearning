@@ -32,7 +32,12 @@ def repair_projects(db):
     db.execute("UPDATE claim SET state='retired' WHERE project LIKE 'study:{%' AND state='draft'")
 
 
-LIBRARY = (ROOT / "design/schema.sql", HERE / "002_library.sql", HERE / "003_library.sql")
+LIBRARY = (
+    ROOT / "design/schema.sql",
+    HERE / "002_library.sql",
+    HERE / "003_library.sql",
+    HERE / "004_library.sql",
+)
 QUEUE = (HERE / "001_queue.sql",)
 
 

@@ -146,11 +146,11 @@ class Integrity(unittest.TestCase):
         bad = self.home / "bad.sql"
         bad.write_text("CREATE TABLE must_rollback(n);\nBROKEN;")
         with self.assertRaises(sqlite3.Error):
-            migrate(db, [bad, bad, bad, bad])
+            migrate(db, [bad, bad, bad, bad, bad])
         self.assertFalse(
             db.execute("SELECT 1 FROM sqlite_master WHERE name='must_rollback'").fetchone()
         )
-        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 3)
+        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 4)
         db.execute("PRAGMA user_version=1000")
         with self.assertRaises(RuntimeError):
             migrate(db)

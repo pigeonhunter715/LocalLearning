@@ -169,7 +169,7 @@ def probe(path, c):
         raise ValueError("视频实际时长不符合本次任务范围")
 
 
-def materialize(c, folder):
+def materialize(c, folder, listener=None):
     validate(c)
     f = c["file"]
     folder.mkdir(exist_ok=True, parents=True)
@@ -178,7 +178,7 @@ def materialize(c, folder):
         return cached(c, folder)
     url = "https://archive.org/download/" + c["key"] + "/" + quote(f["name"], safe="")
     part = dst.with_suffix(".part")
-    transfer(url, part, f["size"], f["sha1"])
+    transfer(url, part, f["size"], f["sha1"], listener)
     try:
         probe(part, c)
         part.replace(dst)
@@ -203,6 +203,23 @@ def cached(c, folder):
     return dst
 
 
+def parse(u):
+    if u.hostname not in ("archive.org", "www.archive.org"):
+        return None
+    parts = u.path.strip("/").split("/")
+    if (
+        len(parts) == 2
+        and parts[0] == "details"
+        and ident(parts[1])
+        and not parts[1].startswith("youtube-")
+    ):
+        return parts[1], "https://archive.org/details/" + parts[1]
+
+
 PROVIDER = Platform(
-    "archive", "Internet Archive", search=archive, media=MediaAccess(pick_file, materialize, cached)
+    "archive",
+    "Internet Archive",
+    search=archive,
+    parse=parse,
+    media=MediaAccess(pick_file, materialize, cached, progressive=materialize),
 )

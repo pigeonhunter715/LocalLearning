@@ -33,8 +33,8 @@ def connect(url, offset):
     )
 
 
-def transfer(url, part, size, sha1):
-    if part.is_symlink():
+def transfer(url, part, size, sha1, listener=None):
+    if part.is_symlink() or (part.exists() and (not part.is_file() or part.stat().st_nlink != 1)):
         raise ValueError("不支持链接形式的下载暂存文件")
     offset = part.stat().st_size if part.is_file() else 0
     if offset > size:
@@ -43,6 +43,7 @@ def transfer(url, part, size, sha1):
     deadline = time.monotonic() + SETTINGS.search.download_timeout
     checksum = hashlib.sha1()
     if offset:
+        listener = None  # Sequential recognition needs the original header.
         with part.open("rb") as f:
             while chunk := f.read(BLOCK):
                 checksum.update(chunk)
@@ -85,6 +86,8 @@ def transfer(url, part, size, sha1):
                         if not chunk:
                             raise ConnectionError("媒体传输提前结束")
                         f.write(chunk)
+                        if listener:
+                            listener(chunk)
                         checksum.update(chunk)
                         offset += len(chunk)
                     if r.read(1):

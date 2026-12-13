@@ -62,6 +62,8 @@ def render(db, st, demo=False):
             ("uncertainty", "待验证的问题"),
         ]:
             cols.append(f"<h3>{label}</h3><p>{e(data[k])}</p>")
+    elif st["state"] == "预判完成":
+        cols.append("<p>仅检查公开信息，未下载媒体。</p>")
     else:
         cols.append("<p>暂无有效笔记。检查来源、下载情况或模型资源，再通过任务编号重试。</p>")
     segs = []
@@ -120,6 +122,12 @@ def render(db, st, demo=False):
         if q
         else ""
     )
+    if st.get("target") or st.get("smart"):
+        mode = "指定链接" if st.get("target") else "自动选轨"
+        if st.get("assessment"):
+            from direct import describe
+
+            header = f"<p>{e(describe(st['assessment']))}</p><small>本次获取 {st['downloaded'] / 1e6:.2f} MB</small>"
     from discovery import shortcuts
 
     if st["mode"] == "web" and st.get("queries"):

@@ -19,6 +19,12 @@ enabled = ["archive", "paper", "peer", "daily", "youtube", "bili"]
 seconds = 600
 visual_groups = 4
 
+[cache]
+max_gib = 30
+normal_days = 3
+valuable_days = 30
+proofs_per_source = 8
+
 [models]
 # 原路径替换权重时，必须同时更新对应的 revision。
 vlm_revision = "qwen3.5-4b-q4"

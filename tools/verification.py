@@ -149,12 +149,16 @@ def catalog(db, shared=False, mid=None, claim=None):
         pending.append((index, st, count or 0))
     if not pending:
         return
+    from related import evidence_rows
+
     segments = {
-        r["id"]: dict(r)
-        for r in db.execute(
-            """SELECT id,kind,locator,body,source_id,start_ms,end_ms,extractor,
-            independence_group FROM active_segment WHERE id IN (SELECT value FROM json_each(?))""",
-            (json.dumps(list(ids)),),
+        r["id"]: r
+        for r in evidence_rows(
+            db.execute(
+                """SELECT id,kind,locator,body,source_id,start_ms,end_ms,extractor,
+            independence_group,(SELECT url FROM web_origin WHERE source_id=a.source_id) AS origin_key FROM active_segment a WHERE id IN (SELECT value FROM json_each(?))""",
+                (json.dumps(list(ids)),),
+            )
         )
     }
     metadata = {}

@@ -39,7 +39,10 @@ def search_knowledge(query: str, limit: int = 4) -> str:
     if not want:
         return "请输入查询词。"
     hits = []
-    for c in visible():
+    from related import grouped
+
+    for batch in grouped(visible()).values():
+        c = batch[0]
         text = c["text"].casefold()
         score = 2 * int(query in text) + len(want & set(pieces(text))) / len(want)
         if not score:
@@ -49,6 +52,7 @@ def search_knowledge(query: str, limit: int = 4) -> str:
                 score,
                 dict(
                     card=c["id"],
+                    same_cards=[item["id"] for item in batch[1:7]],
                     text=c["text"][:300],
                     source_groups=c["groups"],
                     evidence=[dict(id=r["id"], locator=r["locator"][:75]) for r in c["evidence"]],
