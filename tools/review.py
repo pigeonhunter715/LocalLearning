@@ -1,31 +1,67 @@
 """Export a local evidence browser. Video stays at its original location."""
-import sqlite3,json,os,sys,html
-from urllib.parse import urlparse,unquote
+
+import html
 from pathlib import Path
-from library import ROOT,connect
+from urllib.parse import unquote, urlparse
+
+from library import ROOT, connect
+
+
 def clock(ms):
- s=ms//1000
- return f'{s//60:02}:{s%60:02}'
-def export(db,sid,out):
- source=db.execute("select * from source where id=? and access='media'",(sid,)).fetchone()
- if source is None:raise ValueError('无可回放来源')
- uri=source['canonical_uri']
- if not uri.startswith('file:///'):raise ValueError('仅支持本地文件')
- actual=Path(unquote(urlparse(uri).path).lstrip('/'))
- if not actual.is_file():raise FileNotFoundError(actual)
- if out.parent.resolve()==ROOT/'reports' and actual.name=='pilot.mp4' and actual.resolve()==(ROOT/'samples/pilot.mp4').resolve():
-  uri='../samples/pilot.mp4'
- rows=db.execute('select id,kind,start_ms,end_ms,body,extractor from active_segment where source_id=? and start_ms is not null order by start_ms',(sid,)).fetchall()
- if not rows:raise ValueError('该来源没有带时间的证据。')
- cards=[]
- kinds={'speech':'语音转写','frames':'画面推断','ocr':'屏幕文字','subtitle':'字幕','measurement':'帧间测量'}
- for r in rows:
-  a,b=r['start_ms'],r['end_ms'];k=r['kind']
-  notes=db.execute('SELECT previous_body,reason FROM correction WHERE segment_id=? ORDER BY id DESC LIMIT 1',(r['id'],)).fetchone()
-  audit=''
-  if notes:audit='<span class="note">已修正 · '+html.escape(notes['reason'])+'<br>修正前 · '+html.escape(notes['previous_body'])+'</span>'
-  cards.append(f"""<button class="record" data-a="{a}" data-b="{b}" data-kind="{k}"><span><em>{kinds.get(k,'片段')}</em>{clock(a)} – {clock(b)}</span>{html.escape(r['body'])}{audit}</button>""")
- page="""<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    s = ms // 1000
+    return f"{s // 60:02}:{s % 60:02}"
+
+
+def export(db, sid, out):
+    source = db.execute("select * from source where id=? and access='media'", (sid,)).fetchone()
+    if source is None:
+        raise ValueError("无可回放来源")
+    uri = source["canonical_uri"]
+    if not uri.startswith("file:///"):
+        raise ValueError("仅支持本地文件")
+    actual = Path(unquote(urlparse(uri).path).lstrip("/"))
+    if not actual.is_file():
+        raise FileNotFoundError(actual)
+    if (
+        out.parent.resolve() == ROOT / "reports"
+        and actual.name == "pilot.mp4"
+        and actual.resolve() == (ROOT / "samples/pilot.mp4").resolve()
+    ):
+        uri = "../samples/pilot.mp4"
+    rows = db.execute(
+        "select id,kind,start_ms,end_ms,body,extractor from active_segment where source_id=? and start_ms is not null order by start_ms",
+        (sid,),
+    ).fetchall()
+    if not rows:
+        raise ValueError("该来源没有带时间的证据。")
+    cards = []
+    kinds = {
+        "speech": "语音转写",
+        "frames": "画面推断",
+        "ocr": "屏幕文字",
+        "subtitle": "字幕",
+        "measurement": "帧间测量",
+    }
+    for r in rows:
+        a, b = r["start_ms"], r["end_ms"]
+        k = r["kind"]
+        notes = db.execute(
+            "SELECT previous_body,reason FROM correction WHERE segment_id=? ORDER BY id DESC LIMIT 1",
+            (r["id"],),
+        ).fetchone()
+        audit = ""
+        if notes:
+            audit = (
+                '<span class="note">已修正 · '
+                + html.escape(notes["reason"])
+                + "<br>修正前 · "
+                + html.escape(notes["previous_body"])
+                + "</span>"
+            )
+        cards.append(
+            f"""<button class="record" data-a="{a}" data-b="{b}" data-kind="{k}"><span><em>{kinds.get(k, "片段")}</em>{clock(a)} – {clock(b)}</span>{html.escape(r["body"])}{audit}</button>"""
+        )
+    page = """<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>片段回看 · 本地学习</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f2f3ef;color:#152f32;font:16px/1.65 'Microsoft Yahei',sans-serif}
@@ -64,13 +100,24 @@ input.addEventListener('input',filter);kind.addEventListener('change',filter);fi
 function seekFromLink(){const m=location.hash.match(/^#ms=([0-9]+)$/);if(m)v.currentTime=Number(m[1])/1000}
 if(v.readyState)seekFromLink();else v.addEventListener('loadedmetadata',seekFromLink);window.addEventListener('hashchange',seekFromLink);
 </script></html>"""
- demo='<p>这是合成测试片。彩色图形用于验证运动识别，独立配音用于验证中英文转写。两轨刻意分开设计。</p>' if uri.startswith('../samples/') else ''
- out.write_text(page.replace('__URI__',html.escape(uri)).replace('__EXTRA__',demo).replace('__TITLE__',html.escape(source['title'])).replace('__ITEMS__',''.join(cards)),encoding='utf-8')
- return out
-if __name__=='__main__':
- db=connect(ROOT/'data/demo.db')
- sid=db.execute("select source_id from active_segment where kind='frames' and canonical_uri LIKE '%/samples/pilot.mp4' order by source_id desc limit 1").fetchone()[0]
- print(export(db,sid,ROOT/'reports/demo.html'))
+    demo = (
+        "<p>这是合成测试片。彩色图形用于验证运动识别，独立配音用于验证中英文转写。两轨刻意分开设计。</p>"
+        if uri.startswith("../samples/")
+        else ""
+    )
+    out.write_text(
+        page.replace("__URI__", html.escape(uri))
+        .replace("__EXTRA__", demo)
+        .replace("__TITLE__", html.escape(source["title"]))
+        .replace("__ITEMS__", "".join(cards)),
+        encoding="utf-8",
+    )
+    return out
 
 
-
+if __name__ == "__main__":
+    db = connect(ROOT / "data/demo.db")
+    sid = db.execute(
+        "select source_id from active_segment where kind='frames' and canonical_uri LIKE '%/samples/pilot.mp4' order by source_id desc limit 1"
+    ).fetchone()[0]
+    print(export(db, sid, ROOT / "reports/demo.html"))

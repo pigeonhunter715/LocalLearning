@@ -1,29 +1,57 @@
 """Exercise a disposable desk and a real browser. Existing user libraries remain untouched."""
-import contextlib,os,sqlite3,subprocess,threading,time,socket
+
+import contextlib
+import os
+import socket
+import sqlite3
+import subprocess
+import threading
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import uvicorn,desk,desk_queue
+
+import desk
+import desk_queue
+import uvicorn
 from library import ROOT
 
-if __name__=='__main__':
+if __name__ == "__main__":
     with TemporaryDirectory() as folder:
-        desk_queue.FOLDER=Path(folder)/'data'
+        desk_queue.FOLDER = Path(folder) / "data"
         desk_queue.FOLDER.mkdir()
-        with contextlib.closing(sqlite3.connect((ROOT/'data/demo.db').as_uri()+'?mode=ro',uri=True)) as original:
-            with contextlib.closing(sqlite3.connect(desk_queue.FOLDER/'demo.db')) as copy:original.backup(copy)
+        with contextlib.closing(
+            sqlite3.connect((ROOT / "data/demo.db").as_uri() + "?mode=ro", uri=True)
+        ) as original:
+            with contextlib.closing(sqlite3.connect(desk_queue.FOLDER / "demo.db")) as copy:
+                original.backup(copy)
         with socket.socket() as sock:
-            sock.bind(('127.0.0.1',0));desk.PORT=sock.getsockname()[1]
-            srv=uvicorn.Server(uvicorn.Config(desk.app,loop='asyncio:SelectorEventLoop',port=desk.PORT,access_log=False,log_level='warning'))
-            t=threading.Thread(target=srv.run,kwargs={'sockets':[sock]},daemon=True)
+            sock.bind(("127.0.0.1", 0))
+            desk.PORT = sock.getsockname()[1]
+            srv = uvicorn.Server(
+                uvicorn.Config(
+                    desk.app,
+                    loop="asyncio:SelectorEventLoop",
+                    port=desk.PORT,
+                    access_log=False,
+                    log_level="warning",
+                )
+            )
+            t = threading.Thread(target=srv.run, kwargs={"sockets": [sock]}, daemon=True)
             t.start()
             try:
                 for _ in range(120):
-                    if srv.started:break
-                    time.sleep(.1)
+                    if srv.started:
+                        break
+                    time.sleep(0.1)
                 assert srv.started
-                base=f'http://127.0.0.1:{desk.PORT}/'
-                subprocess.run(['node','tools/desk_check.cjs'],check=True,cwd=ROOT,timeout=100,
-                    env={**os.environ,'DESK_TEST_URL':base+'#'+desk.KEY+'/demo'})
+                base = f"http://127.0.0.1:{desk.PORT}/"
+                subprocess.run(
+                    ["node", "tools/desk_check.cjs"],
+                    check=True,
+                    cwd=ROOT,
+                    timeout=100,
+                    env={**os.environ, "DESK_TEST_URL": base + "#" + desk.KEY + "/demo"},
+                )
             finally:
-                srv.should_exit=True
+                srv.should_exit = True
                 t.join(8)
