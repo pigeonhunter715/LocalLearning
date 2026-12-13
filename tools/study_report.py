@@ -52,10 +52,10 @@ def render(db,st,demo=False):
     review=e(data.get('review')) if data else ''
     candidates=[]
     for c in st['candidates']:
-        who=' · '.join(e(x) for x in [LABELS[c['provider']],c.get('author'),c.get('license')] if x)
+        who=' · '.join(e(x) for x in [LABELS.get(c['provider'],c['provider']),c.get('author'),c.get('license')] if x)
         candidates.append(f'<div class="candidate"><span>{e(c["status"])}</span><div>{anchor(c["url"],c["title"])}<br><small>{who}<br>{e(c["reason"])} · 排序分 {c["score"]:.2f}</small></div></div>')
     title=e(st['goal']);mode='公开检索' if st['mode']=='web' else '本地资料'
-    detail=' · '.join(f'{LABELS[k]} {v}' for k,v in providers.items())
+    detail=' · '.join(f'{LABELS.get(k,k)} {v}' for k,v in providers.items())
     q=' / '.join(map(e,st.get('queries',[])))
     header=f'<p>检索词　{q}</p><small>{detail}　｜　{st["downloaded"]/1e6:.2f} MB 新增视频　｜　{e(st.get("planner"))}</small>' if q else ''
     from discovery import shortcuts

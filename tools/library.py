@@ -1,7 +1,7 @@
 """Local text and timed evidence library. Embeddings are optional."""
 import json,os,hashlib,sqlite3,re,unicodedata,time,contextlib
 from pathlib import Path
-from settings import ROOT, HOME, SETTINGS
+from settings import ROOT as ROOT, HOME, SETTINGS
 from storage import migrate,write
 def get_rows(db,ids):
  result=[]

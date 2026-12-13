@@ -52,7 +52,7 @@ class StudyTests(unittest.TestCase):
         row=dict(provider='archive',key='demo',license='https://creativecommons.org/licenses/by/2.0/')
         data=dict(metadata={'identifier':'demo','mediatype':'movies','licenseurl':row['license']},
              files=[dict(name='a.mp4',size=1800,length=50,sha1='b'*40)])
-        with patch.object(d,'api',return_value=data):
+        with patch('platforms.archive.api',return_value=data):
             self.assertTrue(d.pick_file(row))
             for key,value in [('size',d.CAP+1),('length','04:01'),('name','../movie.mp4'),('sha1','no')]:
                 f=data['files'][0];before=f[key];f[key]=value;self.assertIsNone(d.pick_file(row));f[key]=before

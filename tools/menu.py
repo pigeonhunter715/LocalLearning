@@ -1,6 +1,8 @@
 """Interactive console for the local pilot."""
 import os,subprocess,sys
 from pathlib import Path
+from platforms import capabilities
+from settings import SETTINGS
 ROOT=Path(__file__).resolve().parents[1]
 def run(*args):
  subprocess.run([sys.executable,str(ROOT/'learn.py'),*args],cwd=ROOT)
@@ -25,10 +27,10 @@ def main():
    sid=input('输入视频来源编号 > ').strip()
    if sid.isdecimal():run('review',sid)
   elif k=='8':
-   print('只输入可公开的主题。搜索词会发给 Internet Archive、PeerTube 索引、OpenAlex 和 Dailymotion。配置 YOUTUBE_API_KEY 后也会检索 YouTube。')
+   print('只输入可公开的主题。当前检索来源为 '+ '、'.join(p['name'] for p in capabilities() if p['search']))
    q=input('学习目标 > ').strip()
    if not q:continue
-   mode=input('1 检索和读取开放摘要    2 同时分析一个开放短片（最多24MB） > ').strip()
+   mode=input(f'1 检索和读取开放摘要    2 同时分析一个开放短片（最多{SETTINGS.search.max_clip_bytes/1e6:g}MB） > ').strip()
    if mode in ('1','2'):run('study',q,*(['--video'] if mode=='2' else []))
   elif k=='9':
    run('list')

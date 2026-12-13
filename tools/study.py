@@ -3,11 +3,15 @@ from pathlib import Path
 import os, re, sys, time, json, hashlib, sqlite3, subprocess, shutil
 from types import SimpleNamespace
 from collections import Counter
-from discovery import (discover, clean, clip_license, pick_file, materialize, link_ok, LABELS, CAP)
+from discovery import (discover, clean, LABELS, CAP)
 from library import ROOT, split_text, terms
 from synthesis import plan, choose, get_rows, snapshot, distill, archive_notes
 
-VERSION='study-3'
+from platforms import ALL,media_for,capabilities
+from settings import SETTINGS
+VERSION='study-4'
+def profile():
+    return hashlib.sha256(json.dumps([capabilities(),vars(SETTINGS.search),vars(SETTINGS.models)],sort_keys=True).encode()).hexdigest()
 from storage import migrate as init, write
 from library import fresh
 from settings import HOME
@@ -19,7 +23,7 @@ def create(db,goal,mode,video,local_ids=None):
     if not goal:raise ValueError('请填写学习主题')
     if mode=='web' and (re.search(r'://|[\\/]|@|(?:\d[ -]?){9}|sk-[\w-]{10,}',goal,re.I)):
         raise ValueError('请用公开主题词检索，不要填写路径、账号、网址或长数字。')
-    st=dict(goal=goal,mode=mode,version=VERSION,video=video,local_ids=local_ids,candidates=[],errors=[],
+    st=dict(goal=goal,mode=mode,version=VERSION,profile=profile(),video=video,local_ids=local_ids,candidates=[],errors=[],
             started=time.strftime('%Y-%m-%d %H:%M:%S'),sources=[],downloaded=0,queries=[],matches=[])
     with write(db):
         st['id']=db.execute('INSERT INTO mission(goal,project,config_json) VALUES(?,?,?)',
@@ -107,7 +111,7 @@ def record_candidates(db,st,items):
         for c in items:
             body=c.pop('abstract','')
             c['status']='仅线索'
-            keep=bool(body and c['match']>=.50 and papers<2 and c['license'] in ('CC BY','CC0'))
+            keep=bool(ALL[c['provider']].abstracts and body and c['match']>=.50 and papers<2 and c['license'] in ('CC BY','CC0'))
             sid=remember(db,c,'excerpt' if keep else 'link',body if keep else '')
             if keep and sid:
                 papers+=1;c.update(status='已读摘要',source=sid)
@@ -116,10 +120,10 @@ def record_candidates(db,st,items):
     st['candidates']=items
 def select_clip(st):
     choices=[]
-    for c in [a for a in st['candidates'] if a['provider']=='archive' and a['license'] and
-              a['match']>=.60 and a['status']!='来源已撤销' and not a['key'].startswith('youtube-')][:5]:
+    for c in [a for a in st['candidates'] if media_for(a['provider']) and a['license'] and
+              a['match']>=.60 and a['status']!='来源已撤销'][:5]:
         try:
-            f=pick_file(c)
+            f=media_for(c['provider']).inspect(c)
             if f:
                 c['file']=f
                 choices.append(c)
@@ -136,10 +140,11 @@ def import_clip(db,st,demo):
         c['selected']=True;save(db,st,'待下载')
     if c.get('source') and c.get('status')=='已分析视频':
         return
-    if not clip_license(c['license']):raise ValueError('未识别授权，停止下载')
+    media=media_for(c['provider'])
+    if not media:raise ValueError('此平台未启用媒体处理。')
     print(f"获取候选短片 · {c['title']} · {c['file']['size']/1e6:.2f} MB",flush=True)
-    cached=(folder/(c['file']['sha1']+'.mp4')).is_file()
-    path=materialize(c,folder)
+    cached=media.cached(c,folder)
+    path=cached or media.fetch(c,folder)
     if not cached:st['downloaded']+=c['file']['size']
     c['status']='待分析';save(db,st,'分析视频')
     from ingestion import ingest
@@ -188,8 +193,10 @@ def execute(db,st,demo=False,redo=False):
             for clip in [c for c in st['candidates'] if c.get('selected') and c['status']=='已分析视频']:
                 try:
                     from visual_evidence import focused
-                    path=HOME/'data'/('demo-media' if demo else 'online-media')/(clip['file']['sha1']+'.mp4')
-                    if not path.is_file() or hashlib.sha1(path.read_bytes()).hexdigest()!=clip['file']['sha1']:
+                    media=media_for(clip['provider'])
+                    folder=HOME/'data'/('demo-media' if demo else 'online-media')
+                    path=media.cached(clip,folder) if media else None
+                    if not path:
                         raise ValueError('原片不存在或内容已变')
                     save(db,st,'按目标复看')
                     focused(db,clip['source'],path,st['goal'])
@@ -264,7 +271,7 @@ def cached(db,goal,video):
        ORDER BY r.mission_id DESC"""
     for record in db.execute(sql,(clean(goal,180),)):
         prev=json.loads(record[0])
-        if prev.get('version')!=VERSION or prev['mode']!='web' or prev['video']!=video:continue
+        if prev.get('version')!=VERSION or prev.get('profile')!=profile() or prev['mode']!='web' or prev['video']!=video:continue
         if fresh(db,prev) and (not video or any(c.get('status')=='已分析视频' for c in prev['candidates'])):return prev
     return None
 def dispatch(db,args):

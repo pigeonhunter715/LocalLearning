@@ -20,7 +20,7 @@ class Checks(unittest.TestCase):
         for bad in ['https://www.bilibili.com.evil.com/video/BV1ab2CD3eF4','https://www.youtube.com/watch?v=123','file:///D:/video.mp4','https://youtu.be@evil.test/abcdefghijk']:
             with self.assertRaises(ValueError):study.attach(self.db,st['id'],bad)
     def test_daily(self):
-        with patch.object(d,'api',return_value={'list':[{'id':'xabc123','title':'Cloud test','owner.screenname':'someone'},{'id':'../attack'}]}):
+        with patch('platforms.dailymotion.api',return_value={'list':[{'id':'xabc123','title':'Cloud test','owner.screenname':'someone'},{'id':'../attack'}]}):
             x=d.daily('cloud')
             self.assertEqual(len(x),1)
             self.assertEqual(x[0]['url'],'https://www.dailymotion.com/video/xabc123')

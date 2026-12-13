@@ -27,7 +27,7 @@ const [token,which]=location.hash.slice(1).split('/')
 if(token){sessionStorage.setItem('desk',token);history.replaceState(null,'',location.pathname)}
 const key=sessionStorage.getItem('desk')
 let scope=which||sessionStorage.getItem('scope')||'mine'
-let state,route='home',param='',segment='',mode='notes',draft='',toastId=0,action,cardList=[],sourceData,filter='',q='',gen=0,prev='home'
+let state,route='home',param='',segment='',mode='notes',draft='',toastId=0,action,cardList=[],sourceData,filter='',q='',gen=0
 function toast(msg){clearTimeout(toastId);$('#toast').textContent=msg;$('#toast').hidden=false;toastId=setTimeout(()=>$('#toast').hidden=true,4200)}
 async function api(path,body){
  const resp=await fetch('/api/'+path+(path.includes('?')?'&':'?')+'scope='+scope,{headers:{'X-Desk':key||'','Content-Type':'application/json'},...(body?{method:'POST',body:JSON.stringify(body)}:{})})
@@ -55,7 +55,7 @@ function bar(){
  $('#title').textContent=route==='task'?'学习报告':route==='source'?'资料详情':nav[route]
  $('#scope').innerHTML=['mine','demo'].map(k=>btn('scope:'+k,k==='mine'?'个人库':'演示库',scope===k?'on':'')).join('')
  $('#pick').innerHTML=icon('upload',16)+'导入资料'
- $('#privacy').innerHTML=`<b><i class="dot"></i>本地服务已连接</b><small>${scope==='mine'?('已授权 Codex '+state.shared+' 张卡'):'演示库与个人库隔离'}</small>${btn('about','使用与隐私','link','info')} ${btn('stop','退出','link')}`
+ $('#privacy').innerHTML=`<b><i class="dot"></i>本地服务已连接</b><small>${scope==='mine'?('已授权 Codex '+state.shared+' 张卡'):'演示库与个人库隔离'}</small>${btn('platforms','平台与运行设置','link','world')}<br>${btn('about','使用与隐私','link','info')} ${btn('stop','退出','link')}`
 }
 function cover(s,wide=true){
  return s&&['视频','图片'].includes(s.kind)?`<img class="thumb" alt="" loading="lazy" src="/media/${scope}/${s.id}/thumb">`:`<span class="glyph ${wide?'wide ':''}${s?.kind==='摘要'?'blue':''}">${icon(s?.kind==='摘要'?'world':s?.kind==='音频'?'play':'paper',wide?24:20)}</span>`
@@ -77,7 +77,7 @@ function composer(){
  <div class="compose"><textarea id="goal" aria-label="学习目标" maxlength="180" rows="2" placeholder="例如，延时摄影中如何用固定参照物表现云层的变化？">${e(draft)}</textarea>
  <div class="between"><div class="buttons"><div class="seg">${btn('mode:notes','本地归纳',!online?'on':'','library')}${btn('mode:web','联网学习',online?'on':'','world')}</div>
  ${online?'':btn('select',filter?('已选 '+filter.split(',').length+' 份'):'指定来源','link')}</div><button data-do="start" class="primary">开始学习 ${icon('send')}</button></div></div>
- ${online?`<div class="notice"><label><input type="checkbox" id="clip" checked> 同时分析一个开放短片（≤24 MB）</label><label><input type="checkbox" id="refresh"> 重新检索</label></div><div class="notice">请只填公开主题。检索词会发往 Internet Archive、PeerTube 索引、OpenAlex、Dailymotion${state.youtube?'、YouTube':''}。</div>`:''}</section>`
+ ${online?`<div class="notice"><label><input type="checkbox" id="clip" checked> 同时分析一个开放短片（≤${state.clipMB} MB）</label><label><input type="checkbox" id="refresh"> 重新检索</label></div><div class="notice">请只填公开主题。检索词会发往 ${e(state.platforms.filter(x=>x.search).map(x=>x.name).join('、')||'当前没有启用的搜索服务')}。</div>`:''}</section>`
 }
 function home(){
  const st=state,n=st.jobs.filter(j=>['运行中','等待中'].includes(j.state)).length
@@ -187,6 +187,14 @@ async function click(code){
  const [op,a,b]=code.split(':'), i=Number(a)
  if(op==='more'){historySize+=30;view.innerHTML=jobs();return}
  if(op==='close')return modal.close()
+ if(op==='platforms'){
+  const m=state.limits
+  const rows=state.platforms.map(p=>{
+   const labels=[p.search&&'自动搜索',p.abstracts&&'开放摘要',p.media&&'开放短片',p.links&&'链接导入',p.shortcut&&'网页入口',p.needs_key&&'自动检索缺少密钥'].filter(Boolean)
+   return `<div class="line"><div class="copy"><strong>${e(p.name)}</strong><small>${e(labels.join(' · '))}</small></div>${chip(p.search?'可检索':'手动')}</div>`
+  }).join('')
+  return show('平台与运行设置',`<p class="sub">按当前配置显示，不代表平台实时可用性。</p>${rows}<hr><h3>任务限制</h3><p>每次最多 ${m.candidates} 条候选，短片不超过 ${state.clipMB} MB、${m.duration} 秒。队列最多等待 ${m.pending} 项，单项时限 ${m.timeout} 秒。</p><small>优先使用 CUDA 的显存阈值为 ${m.cuda} MiB。配置在 config/runtime.toml，可用 runtime.local.toml 覆盖，重启后生效。</small>`,'知道了',()=>{})
+ }
  if(op==='about')return show('使用与隐私','<p>本地资料、抽帧、转写和归纳保存在本机。联网学习会向检索服务发送主题词。外部链接在点击后访问。</p><p>个人库的复核和授权是两个步骤。只有主动授权的卡片及引用片段能被只读 MCP 查询。查询结果可能进入 Codex 对话。撤回只影响后续查询。</p><p>遇到模型误判可修订证据，再重新处理任务。演示库不向 Codex 提供内容。</p>','知道了',()=>{})
  if(op==='stop')return show('关闭本地工作台？','<p>将停止本机工作台服务。资料和任务保留，Codex 的只读查询仍可使用。</p>','关闭服务',async()=>{
   await api('act',{op:'stop'});state=null;sessionStorage.removeItem('desk');document.body.innerHTML=empty('lock','已关闭本地工作台','可关闭这个标签页。需要使用时，双击工作台启动器。')
@@ -216,7 +224,7 @@ async function click(code){
   const r=sourceData.items.find(x=>x.id===i)
   return show('修订证据 #'+i,`<p>引用旧内容的卡片会退出检索，重新归纳后可再次复核。</p><textarea name="body" rows="5" required maxlength="1800">${e(r.body)}</textarea><label>核实依据</label><input type="text" name="reason" required maxlength="500">`,'保存修订',f=>run('correct',{id:i,text:f.get('body'),reason:f.get('reason')}))
  }
- if(op==='attach')return show('补充视频候选','<p>每行一个 B 站 BV 或 YouTube 视频完整链接，可在链接前加标题。保留为线索，不自动下载。</p><textarea name="links" rows="6" required maxlength="12000"></textarea>','保存链接',f=>run('attach',{mid:i,links:f.get('links')}))
+ if(op==='attach')return show('补充视频候选','<p>支持 '+e(state.platforms.filter(x=>x.links).map(x=>x.name).join('、'))+'。每行一个完整视频链接，可在链接前加标题。保留为线索，不自动下载。</p><textarea name="links" rows="6" required maxlength="12000"></textarea>','保存链接',f=>run('attach',{mid:i,links:f.get('links')}))
  if(op==='decide'){
   const c=cardList.find(x=>x.id===i)
   const save=()=>run('decide',{mid:c.task,cid:i,action:b,seal:c.seal})

@@ -1,7 +1,7 @@
 '''Media and document ingestion, independent of the CLI and HTTP server.'''
 import contextlib,gc,hashlib,json,re,subprocess
 from library import imported,fingerprint,store,passages,reusable_audio
-from settings import HOME,SETTINGS
+from settings import ROOT,HOME,SETTINGS
 
 def stamp(ms):
  hh,rest=divmod(ms,3600000);mm,rest=divmod(rest,60000)
@@ -87,6 +87,9 @@ def ingest(db,p,args):
   version=json.dumps([tuple(r)[:6] for r in cached],ensure_ascii=False)
   config+='-'+hashlib.sha256(version.encode()).hexdigest()[:20]
  old=imported(db,p,digest,config)
+ if not old and not doc and SETTINGS.models.asr_revision=='qwen3-asr-0.6b-int8' and not (ROOT/'config/runtime.local.toml').exists():
+  # A no-op import after the upgrade must not retire the existing annotated v4 source.
+  old=imported(db,p,digest,f'pilot-v4-{args.skip_audio}-{args.ocr}-{args.vision}-{args.groups}')
  if old:
   print('已索引，跳过重复处理',old[0]);return old[0]
  if cached:print('复用语音片段',len(cached))

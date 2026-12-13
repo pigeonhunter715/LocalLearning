@@ -11,7 +11,8 @@ from library import ROOT,connect,search,correct,fingerprint
 from study import init,load,fresh,attach,latest_failure
 from verification import catalog,current,decide,seal
 from synthesis import get_rows
-from discovery import link_ok,shortcuts,LABELS
+from discovery import link_ok,shortcuts,LABELS,CAP
+from platforms import capabilities
 import desk_queue as tasks
 
 UI=ROOT/'tools/ui'
@@ -98,8 +99,13 @@ def overview(db,scope):
             totals['reviewed']+=int(c['state']=='reviewed')
             totals['contested']+=int(c['state']=='contested')
             totals['shared']+=int(c['shared'])
-    return dict(history=history,docs=docs,worker=tasks.health(),jobs=tasks.jobs(scope),**totals,
-                youtube=bool(os.environ.get('YOUTUBE_API_KEY')))
+    # Queue failures should not prevent reading existing notes.
+    queue=queue_state(scope)
+    return dict(history=history,docs=docs,worker=queue['worker'],jobs=queue.get('jobs',[]),**totals,
+                platforms=capabilities(),clipMB=CAP/1000000,
+                limits={'timeout':SETTINGS.queue.job_timeout,'pending':SETTINGS.queue.max_pending,
+                        'candidates':SETTINGS.search.max_candidates,'duration':SETTINGS.search.max_clip_seconds,
+                        'cuda':SETTINGS.models.cuda_min_mib})
 
 @app.get('/api/state')
 def state(scope:str):
@@ -108,7 +114,8 @@ def state(scope:str):
 @app.get('/api/queue')
 def queue_state(scope:str):
     try:return dict(jobs=tasks.jobs(scope),worker=tasks.health())
-    except sqlite3.OperationalError:return dict(worker=dict(alive=True,delayed=True,status='队列忙，稍后刷新'))
+    except sqlite3.OperationalError:
+        return dict(worker=dict(tasks.health(),delayed=True,status='队列忙，稍后刷新'))
 
 @app.get('/api/cards')
 def cards(scope:str):
@@ -127,7 +134,7 @@ def detail(scope:str,mid:int):
              state='证据已变' if st.get('summary') and not summary else st['state'],summary=summary,
              links=shortcuts(st['queries']) if st['mode']=='web' else [],
              refs=[{k:r[k] for k in ('id','source_id','title','body','locator','start_ms','kind')} for r in get_rows(db,st['matches'])],
-             candidates=[dict(title=c['title'],url=c['url'],provider=LABELS[c['provider']],reason=c['reason'],state=c['status'],
+             candidates=[dict(title=c['title'],url=c['url'],provider=LABELS.get(c['provider'],c['provider']),reason=c['reason'],state=c['status'],
                          source=c.get('source')) for c in st['candidates'] if link_ok(c['url'])])
 
 @app.get('/api/source/{sid}')
@@ -233,7 +240,7 @@ def main():
         try:sock.bind(('127.0.0.1',PORT));break
         except OSError:continue
     else:raise RuntimeError('没有空闲的工作台端口。')
-    server=uvicorn.Server(uvicorn.Config(app,host='127.0.0.1',port=PORT,access_log=False,log_level='warning',proxy_headers=False))
+    server=uvicorn.Server(uvicorn.Config(app,loop='asyncio:SelectorEventLoop',host='127.0.0.1',port=PORT,access_log=False,log_level='warning',proxy_headers=False))
     app.state.server=server
     def ready():
         while not server.started and not server.should_exit:time.sleep(.12)

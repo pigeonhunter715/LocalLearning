@@ -112,7 +112,7 @@ class Integrity(unittest.TestCase):
     def test_version_guard_and_migration_rollback(self):
         db=self.db
         bad=self.home/'bad.sql'
-        bad.write_text('CREATE TABLE must_rollback(n);\\nBROKEN;'.replace('\\n','\n'))
+        bad.write_text('CREATE TABLE must_rollback(n);\nBROKEN;')
         with self.assertRaises(sqlite3.Error):migrate(db,[bad,bad,bad])
         self.assertFalse(db.execute("SELECT 1 FROM sqlite_master WHERE name='must_rollback'").fetchone())
         self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],2)
@@ -135,10 +135,7 @@ class Coordination(unittest.TestCase):
         from unittest.mock import Mock
         row=dict(id=1,spec='["add","unused"]')
         stop=threading.Event()
-        finish=Mock(side_effect=[sqlite3.OperationalError('locked'),None])
-        def next_job():
-            stop.set()
-            return None
+        finish=Mock()
         store=SimpleNamespace(next_job=Mock(side_effect=[sqlite3.OperationalError('locked'),row,None]),finish=finish)
         def stop_after(*args):
             if finish.call_count==1:raise sqlite3.OperationalError('busy')

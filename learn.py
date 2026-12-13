@@ -5,7 +5,7 @@ ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT/'tools'))
 from library import connect,correct,vectorize,search
 from settings import HOME
-from ingestion import ingest,timed
+from ingestion import ingest,timed as timed
 from jobs_protocol import emit,compute_lock
 def main():
  parser=argparse.ArgumentParser(description='本地学习 · 仅 study 和联网任务重试会访问公开检索接口')

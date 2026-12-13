@@ -13,7 +13,7 @@ if __name__=='__main__':
             with contextlib.closing(sqlite3.connect(desk_queue.FOLDER/'demo.db')) as copy:original.backup(copy)
         with socket.socket() as sock:
             sock.bind(('127.0.0.1',0));desk.PORT=sock.getsockname()[1]
-            srv=uvicorn.Server(uvicorn.Config(desk.app,port=desk.PORT,access_log=False,log_level='warning'))
+            srv=uvicorn.Server(uvicorn.Config(desk.app,loop='asyncio:SelectorEventLoop',port=desk.PORT,access_log=False,log_level='warning'))
             t=threading.Thread(target=srv.run,kwargs={'sockets':[sock]},daemon=True)
             t.start()
             try:

@@ -13,7 +13,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
   assert.equal((await p.request.get(base+'media/demo/63/play')).status(),403)
   await p.goto(process.env.DESK_TEST_URL)
   await find('start').waitFor();await p.waitForLoadState('networkidle');await screenshot('demo')
-  await fit();await click('mode:web');await p.locator('#clip').waitFor();await click('mode:notes')
+  await fit();await click('platforms');await p.locator('dialog').getByText('Internet Archive',{exact:true}).waitFor();await click('close');await click('mode:web');await p.locator('#clip').waitFor();await click('mode:notes')
   await click('conflicts');await find('task:3').waitFor();await click('task:3')
   await p.getByText('来源对照',{exact:false}).first().waitFor();await click('back')
   await click('home');await click('task:4');await find('cite:79').waitFor()
