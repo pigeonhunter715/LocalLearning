@@ -1,0 +1,32 @@
+# 生效的本机设置。私有覆盖放在同目录 runtime.local.toml，密钥用环境变量。
+[queue]
+max_pending = 40
+poll_seconds = 0.65
+db_timeout = 2.0
+retry_ceiling = 5.0
+job_timeout = 7200
+shutdown_grace = 8
+
+[search]
+max_candidates = 60
+max_clip_bytes = 24000000
+max_clip_seconds = 180
+disk_reserve_gib = 60
+enabled = ["archive", "paper", "peer", "daily", "youtube", "bili"]
+
+[models]
+vlm = "models/vlm4/Qwen3.5-4B-Q4_K_M.gguf"
+projector = "models/vlm4/mmproj-F16.gguf"
+embedding = "models/emb/Qwen3-Embedding-0.6B-Q8_0.gguf"
+embedding_revision = "qwen3-emb-0.6b-q8-06507c7b"
+embedding_dims = 1024
+asr = "models/asr/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25"
+asr_revision = "qwen3-asr-0.6b-int8"
+ocr_dir = "models/ocr"
+worker_threads = 4
+context = 4096
+cuda_min_mib = 5632
+split_min_mib = 1800
+asr_ram_mib = 2300
+emb_ram_mib = 1700
+vlm_ram_mib = 3600

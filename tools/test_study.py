@@ -76,7 +76,7 @@ class StudyTests(unittest.TestCase):
         correct(self.db,rows[0]['id'],'改变原始段落','测试')
         self.assertIsNone(t.cached(self.db,'延时摄影',False))
     def test_report(self):
-        with TemporaryDirectory() as tmp, patch.object(report,'ROOT',Path(tmp)):
+        with TemporaryDirectory() as tmp, patch.object(report,'ROOT',Path(tmp)),patch.object(report,'HOME',Path(tmp)):
             p=Path(tmp);(p/'reports').mkdir();(p/'tools').mkdir();(p/'tools/study.css').write_text('')
             self.st['goal']='<svg onload="alert(1)">'
             self.assertNotIn('<svg',report.render(self.db,self.st).read_text(encoding='utf-8'))

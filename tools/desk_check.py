@@ -7,9 +7,10 @@ from library import ROOT
 
 if __name__=='__main__':
     with TemporaryDirectory() as folder:
-        desk_queue.FOLDER=Path(folder)
+        desk_queue.FOLDER=Path(folder)/'data'
+        desk_queue.FOLDER.mkdir()
         with contextlib.closing(sqlite3.connect((ROOT/'data/demo.db').as_uri()+'?mode=ro',uri=True)) as original:
-            with contextlib.closing(sqlite3.connect(Path(folder)/'demo.db')) as copy:original.backup(copy)
+            with contextlib.closing(sqlite3.connect(desk_queue.FOLDER/'demo.db')) as copy:original.backup(copy)
         with socket.socket() as sock:
             sock.bind(('127.0.0.1',0));desk.PORT=sock.getsockname()[1]
             srv=uvicorn.Server(uvicorn.Config(desk.app,port=desk.PORT,access_log=False,log_level='warning'))

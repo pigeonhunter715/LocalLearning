@@ -3,8 +3,8 @@ from pathlib import Path
 import os,subprocess,json,secrets,base64,socket,time,urllib.request as ur,urllib.error,contextlib
 import numpy as np
 import psutil
-ROOT=Path(__file__).resolve().parents[1]
-CONF=json.loads((ROOT/'design/defaults.json').read_text(encoding='utf-8-sig'))
+from settings import ROOT, HOME, SETTINGS
+MODEL=SETTINGS.models
 def vram():
  try:
   s=subprocess.check_output(['nvidia-smi','--query-gpu=memory.free','--format=csv,noheader,nounits'],text=True,timeout=6,creationflags=0x08000000)
@@ -16,21 +16,21 @@ def require_memory(mib):
 def worker_args(kind,device):
  exe=ROOT/'runtime/llama/bin/llama-server.exe'
  if not exe.exists():raise FileNotFoundError(exe)
- opts=['-np','1','-t','4','-tb','4']
+ opts=['-np','1','-t',str(MODEL.worker_threads),'-tb',str(MODEL.worker_threads)]
  if kind=='emb':
-  opts+=['-m',str(ROOT/CONF['retrieval']['model']),'--embedding','--pooling','last','-c','2048','-b','2048','-ub','512']
+  opts+=['-m',str(ROOT/MODEL.embedding),'--embedding','--pooling','last','-c','2048','-b','2048','-ub','512']
   device='cpu'
  else:
-  opts+=['-m',str(ROOT/CONF['vlm']['model']),'--reasoning','off','-c','4096','-b','512','-ub','128']
-  if kind=='vision':opts+=['--mmproj',str(ROOT/CONF['vlm']['projector'])]
+  opts+=['-m',str(ROOT/MODEL.vlm),'--reasoning','off','-c',str(MODEL.context),'-b','512','-ub','128']
+  if kind=='vision':opts+=['--mmproj',str(ROOT/MODEL.projector)]
   if device=='auto':
    free=vram()
-   device='cuda' if free>=5632 else ('split' if free>=1800 and kind=='vision' else 'cpu')
+   device='cuda' if free>=MODEL.cuda_min_mib else ('split' if free>=MODEL.split_min_mib and kind=='vision' else 'cpu')
  if device=='cuda':
-  if vram()<5632:raise MemoryError('当前空闲显存不足 5632 MiB，稍后重试或切换 CPU。')
+  if vram()<MODEL.cuda_min_mib:raise MemoryError(f'当前空闲显存不足 {MODEL.cuda_min_mib} MiB，稍后重试或切换 CPU。')
   opts+=['-ngl','99']
  elif device=='split':
-  if vram()<1650:raise MemoryError('空闲显存不足 1650 MiB。')
+  if vram()<MODEL.split_min_mib:raise MemoryError(f'空闲显存不足 {MODEL.split_min_mib} MiB。')
   opts+=['-ngl','0','--mmproj-offload']
  else:
   opts+=['-ngl','0','--device','none']
@@ -41,9 +41,9 @@ class Worker:
   self.kind=kind;self.device=device;self.proc=None;self.tail=''
   self.http=ur.build_opener(ur.ProxyHandler({}))
   self.token=secrets.token_hex(24)
-  self.log=ROOT/'logs'/f'{kind}-{os.getpid()}.log'
+  self.log=HOME/'logs'/f'{kind}-{os.getpid()}.log'
  def __enter__(self):
-  require_memory(1700 if self.kind=='emb' else 3600)
+  require_memory(MODEL.emb_ram_mib if self.kind=='emb' else MODEL.vlm_ram_mib)
   exe,opts,self.device=worker_args(self.kind,self.device)
   if self.kind!='emb' and self.device!='cuda':require_memory(5300 if self.kind=='vision' else 3850)
   with socket.socket() as s:
@@ -82,7 +82,7 @@ class Worker:
    try:self.proc.wait(timeout=10)
    except subprocess.TimeoutExpired:self.proc.kill();self.proc.wait()
  def embed(self,items,query=False):
-  if not items:return np.empty((0,1024),dtype=np.float32)
+  if not items:return np.empty((0,MODEL.embedding_dims),dtype=np.float32)
   prefix='Instruct: Retrieve relevant passages that answer the question.\nQuery: ' if query else ''
   out=[]
   for s in range(0,len(items),4):
@@ -90,7 +90,7 @@ class Worker:
    response=self.request('/v1/embeddings',dict(input=batch,model='local',encoding_format='float'))
    for item in sorted(response['data'],key=lambda x:x['index']):out.append(item['embedding'])
   a=np.array(out,dtype=np.float32)
-  if a.shape!=(len(items),1024) or not np.isfinite(a).all():raise ValueError(a.shape)
+  if a.shape!=(len(items),MODEL.embedding_dims) or not np.isfinite(a).all():raise ValueError(a.shape)
   return a/np.maximum(np.linalg.norm(a,axis=1,keepdims=True),1e-9)
  def ask(self,prompt,frames=(),limit=128,schema=None):
   if available()<650:raise MemoryError('剩余系统内存不足，请在电脑空闲时重试。')

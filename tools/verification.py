@@ -3,25 +3,8 @@ import hashlib,itertools,json,re,sqlite3
 from library import pieces
 from discovery import clean
 
-def init(db):
-    db.executescript("""
-       CREATE TABLE IF NOT EXISTS card_grant(
-         claim_id INTEGER PRIMARY KEY REFERENCES claim ON DELETE CASCADE,
-         digest TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
-       CREATE TRIGGER IF NOT EXISTS invalidate_grant AFTER UPDATE OF state ON claim
-       WHEN NEW.state!='reviewed' BEGIN DELETE FROM card_grant WHERE claim_id=NEW.id; END;
-       CREATE TRIGGER IF NOT EXISTS invalidate_evidence_grant AFTER UPDATE OF body ON segment BEGIN
-         DELETE FROM card_grant WHERE claim_id IN (SELECT claim_id FROM evidence WHERE segment_id=NEW.id);
-       END;
-    """)
-    if not db.execute("SELECT 1 FROM claim WHERE project LIKE 'study:{%' AND state!='retired' LIMIT 1").fetchone():return
-    # Version 2 accidentally used a serialized dictionary as project. Never eval it.
-    with db:
-        for mid,raw in db.execute('SELECT mission_id,payload FROM study_record'):
-            for n in (json.loads(raw).get('summary') or {}).get('notes',[]):
-                db.execute("UPDATE claim SET project=? WHERE id=? AND project LIKE 'study:{%' AND statement=?",
-                           ('study:'+str(mid),n.get('claim_id'),n['text']))
-        db.execute("UPDATE claim SET state='retired' WHERE project LIKE 'study:{%' AND state='draft'")
+from storage import migrate as init
+from contracts import shape
 
 def pairs(rows):
     pool=[]
@@ -54,7 +37,6 @@ def check_pair(a,b,answer):
     return dict(relation=label,ids=[a['id'],b['id']],quotes=spans)
 
 def compare(model,rows):
-    from synthesis import shape,TEXT
     def segments(r):
         return [t for t in re.split(r'(?<=[。！？!?])|(?<=\. )',r['body'][:430]) if len(t.strip())>=4][:12]
     result=[]
@@ -90,36 +72,65 @@ def compare(model,rows):
 def seal(c):
     return hashlib.sha256(json.dumps([c['id'],c['text'],c['evidence']],ensure_ascii=False,sort_keys=True).encode()).hexdigest()
 
-def current(db,shared=False,mid=None,claim=None):
-    from library import get_rows,snapshot
-    sql='SELECT mission_id,payload FROM study_record'
-    args=[]
-    if mid is not None:sql+=' WHERE mission_id=?';args.append(mid)
+def catalog(db,shared=False,mid=None,claim=None):
+    """Batch the same visibility checks for the dashboard, card reviewer and MCP."""
+    from library import snapshot
+    from collections import defaultdict
+    sql="""SELECT mission_id,json_remove(payload,'$.candidates'),json_array_length(payload,'$.candidates')
+        FROM study_record"""
+    clauses=[];args=[]
+    if mid is not None:
+        clauses.append('mission_id=?')
+        args.append(mid)
     if shared:
-        sql+=' AND ' if args else ' WHERE '
-        sql+="mission_id IN (SELECT CAST(substr(c.project,7) AS INT) FROM grounded_claim c JOIN card_grant g ON c.id=g.claim_id)"
-    for index,raw in db.execute(sql+' ORDER BY mission_id DESC',args):
+        clauses.append("""mission_id IN (SELECT CAST(substr(c.project,7) AS INT)
+            FROM grounded_claim c JOIN card_grant g ON c.id=g.claim_id)""")
+    if clauses:sql+=' WHERE '+' AND '.join(clauses)
+    pending=[];ids=set();cids=set()
+    for index,raw,count in db.execute(sql+' ORDER BY mission_id DESC',args):
         st=json.loads(raw)
-        if not st.get('summary'):continue
-        rows=get_rows(db,st['matches'])
-        if snapshot(rows)!=st.get('fingerprint'):continue
-        entries={r['id']:r for r in rows}
-        for n in st['summary']['notes']:
-            cid=n.get('claim_id')
-            if not cid or (claim is not None and cid!=claim):continue
-            info=db.execute("""SELECT c.state,g.digest FROM claim c LEFT JOIN card_grant g ON c.id=g.claim_id
-                WHERE c.id=? AND c.project=? AND c.statement=? AND c.state!='retired'""",
-                (cid,'study:'+str(index),n['text'])).fetchone()
-            if not info:continue
-            ids=set(n['ids'])
-            refs={r[0] for r in db.execute("SELECT segment_id FROM evidence WHERE claim_id=? AND stance='support'",(cid,))}
-            if not ids or ids!=refs or not ids.issubset(entries):continue
-            ev=[{key:entries[i][key] for key in ('id','kind','locator','body','source_id','start_ms','end_ms','extractor')} for i in n['ids']]
-            item=dict(id=cid,task=index,text=n['text'],state=info[0],evidence=ev,
-                      groups=len({entries[i]['independence_group'] for i in ids}))
-            item['shared']=bool(info[0]=='reviewed' and info[1]==seal(item)
-                 and db.execute('SELECT 1 FROM grounded_claim WHERE id=?',(cid,)).fetchone())
-            if not shared or item['shared']:yield item
+        summary=st.get('summary') or {}
+        ids.update(st.get('matches',[]))
+        cids.update(n['claim_id'] for n in summary.get('notes',[]) if 'claim_id' in n)
+        pending.append((index,st,count or 0))
+    if not pending:return
+    segments={r['id']:dict(r) for r in db.execute("""SELECT id,kind,locator,body,source_id,start_ms,end_ms,extractor,
+            independence_group FROM active_segment WHERE id IN (SELECT value FROM json_each(?))""",
+            (json.dumps(list(ids)),))}
+    metadata={};supports=defaultdict(set)
+    for row in db.execute("""SELECT c.id,c.project,c.statement,c.state,g.digest,e.segment_id
+        FROM claim c LEFT JOIN evidence e ON e.claim_id=c.id AND e.stance='support'
+        LEFT JOIN card_grant g ON g.claim_id=c.id
+        WHERE c.state!='retired' AND c.id IN (SELECT value FROM json_each(?))""",
+        (json.dumps(list(cids)),)):
+        metadata[row[0]]=row
+        if row[5] is not None:supports[row[0]].add(row[5])
+    granted={r[0] for r in db.execute("""SELECT g.claim_id FROM card_grant g
+        JOIN grounded_claim c ON c.id=g.claim_id""")}
+    for index,st,count in pending:
+        cards=[]
+        matches=st.get('matches',[])
+        entries={i:segments[i] for i in matches if i in segments}
+        valid=bool(st.get('summary') and len(entries)==len(set(matches)) and
+                   snapshot([entries[k] for k in matches])==st.get('fingerprint'))
+        if valid:
+            for n in st['summary'].get('notes',[]):
+                cid=n.get('claim_id')
+                info=metadata.get(cid)
+                if not info or (claim is not None and cid!=claim):continue
+                if info['project']!='study:'+str(index) or info['statement']!=n['text']:continue
+                refs=set(n['ids'])
+                if not refs or supports[cid]!=refs or not refs.issubset(entries):continue
+                ev=[{k:v for k,v in entries[i].items() if k!='independence_group'} for i in n['ids']]
+                item=dict(id=cid,task=index,text=n['text'],state=info['state'],evidence=ev,
+                          groups=len({entries[i]['independence_group'] for i in refs}))
+                item['shared']=bool(cid in granted and info['digest']==seal(item))
+                if not shared or item['shared']:cards.append(item)
+        yield st,count,valid,cards
+
+def current(db,shared=False,mid=None,claim=None):
+    for _,_,_,cards in catalog(db,shared,mid,claim):
+        yield from cards
 
 def decide(db,mid,cid,op,expected):
     init(db)

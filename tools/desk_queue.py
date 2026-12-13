@@ -5,22 +5,24 @@ from pathlib import Path
 from discovery import clean
 from synthesis import normalize_query
 
-FOLDER=ROOT/'data'
+from settings import HOME,SETTINGS
+from storage import migrate,QUEUE
+from run_queue import Coordinator
+coordinator=Coordinator()
+FOLDER=HOME/'data'
 def path(scope):
     if scope not in ('demo','mine'):raise ValueError('资料库无效')
     return FOLDER/('demo.db' if scope=='demo' else 'library.db')
 
 @contextlib.contextmanager
-def queue():
-    with contextlib.closing(sqlite3.connect(FOLDER/'desk.db',timeout=10)) as db:
+def queue(timeout=None):
+    with contextlib.closing(sqlite3.connect(FOLDER/'desk.db',timeout=SETTINGS.queue.db_timeout if timeout is None else timeout)) as db:
         db.row_factory=sqlite3.Row
         with db:yield db
 
 def init():
     with queue() as db:
-        db.execute("""CREATE TABLE IF NOT EXISTS work(
-          id INTEGER PRIMARY KEY,scope TEXT, label TEXT, spec TEXT, state TEXT, detail TEXT DEFAULT '',
-          task INTEGER, source INTEGER, created TEXT DEFAULT (datetime('now','localtime')))""")
+        migrate(db,QUEUE)
         db.execute("UPDATE work SET state='中断',detail='上次未结束，请手动重试' WHERE state IN ('等待中','运行中')")
 
 def enqueue(scope,label,spec):
@@ -29,7 +31,7 @@ def enqueue(scope,label,spec):
         info=json.dumps(spec,ensure_ascii=False)
         old=db.execute("SELECT id FROM work WHERE state IN ('等待中','运行中') AND scope=? AND spec=?",(scope,info)).fetchone()
         if old:return old[0]
-        if db.execute("SELECT count(*) FROM work WHERE state='等待中'").fetchone()[0]>=40:raise ValueError('队列已满，请稍后提交。')
+        if db.execute("SELECT count(*) FROM work WHERE state='等待中'").fetchone()[0]>=SETTINGS.queue.max_pending:raise ValueError('队列已满，请稍后提交。')
         return db.execute("INSERT INTO work(scope,label,spec,state) VALUES(?,?,?,'等待中')",(scope,label,info)).lastrowid
 
 def submit(db,scope,cmd,value='',ids=None,refresh=False):
@@ -78,37 +80,19 @@ def next_job():
         if row:db.execute("UPDATE work SET state='运行中',detail='正在准备' WHERE id=?",(row['id'],))
         return row
 
-def process(row):
-    scope=row['scope']
-    spec=json.loads(row['spec'])
-    cmd=[sys.executable,'-X','utf8','-u',str(ROOT/'learn.py')]+(['--demo'] if scope=='demo' else [])+spec
-    task=source=None
-    if spec[0]=='deep':source=int(spec[1])
-    tail='';phase=''
-    with subprocess.Popen(cmd,cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,encoding='utf8',
-                          errors='replace',creationflags=0x08000000) as proc:
-        for line in proc.stdout:
-            line=clean(line,240)
-            if not line:continue
-            if match:=re.search(r'学习任务 #(\d+)',line):task=int(match[1])
-            if match:=re.search(r'(?:来源 |跳过重复处理 )(\d+)',line):source=int(match[1])
-            if match:=re.search(r'^#(\d+) · ([^·]+) · ',line):task=int(match[1]);phase=match[2].strip()
-            if '.html' in line and not line.startswith('未完成'):continue
-            tail=line
-            with queue() as db:
-                db.execute("UPDATE work SET detail=?,task=?,source=? WHERE id=?",(tail,task,source,row['id']))
-        result=proc.wait()
-    state='失败' if result else '待处理' if phase in ('缺少证据','可重试','视频待重试') else '已完成'
+def progress(job,detail,task,source):
+    with queue(.1) as db:
+        db.execute("UPDATE work SET detail=?,task=?,source=? WHERE id=? AND state='运行中'",(detail,task,source,job))
+
+def finish(job,state,detail,task,source):
     with queue() as db:
-        db.execute("UPDATE work SET state=?,detail=?,task=?,source=? WHERE id=?",(state,phase or tail,task,source,row['id']))
+        db.execute("UPDATE work SET state=?,detail=?,task=?,source=? WHERE id=? AND state='运行中'",(state,detail,task,source,job))
 
 def loop(stop):
-    while not stop.is_set():
-        row=next_job()
-        if not row:stop.wait(.65);continue
-        try:process(row)
-        except Exception as exc:
-            with queue() as db:db.execute("UPDATE work SET state='失败',detail=? WHERE id=?",(clean(exc,160),row['id']))
+    coordinator.start(sys.modules[__name__],stop)
+
+def health():
+    return coordinator.health()
 
 def pick(scope,vision):
     script="""import tkinter as t, tkinter.filedialog as d,json

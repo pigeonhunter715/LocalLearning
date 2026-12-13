@@ -4,9 +4,9 @@ from discovery import clean,tokens
 from library import search,REV,vectorize,get_rows,snapshot
 from inference import Worker,available
 
-def shape(**fields):
-    return {'type':'object','properties':fields,'required':list(fields),'additionalProperties':False}
-TEXT={'type':'string'}
+from contracts import shape,TEXT
+from storage import write
+
 PLAN=shape(zh=TEXT,en=TEXT,extra=TEXT,focus=TEXT)
 def normalize_query(q):
     return ' '.join(re.findall(r'[\w]+',str(q).strip().casefold())[:8])[:70]
@@ -110,8 +110,7 @@ def distill(goal,rows,focus=''):
 def archive_notes(db,mid,notes,rows):
     if type(mid)!=int:raise ValueError('任务编号必须为整数')
     ids=[r['id'] for r in rows]
-    with db:
-        db.execute('BEGIN IMMEDIATE')
+    with write(db):
         if snapshot(get_rows(db,ids))!=snapshot(rows):raise ValueError('生成期间资料已变动，须重新归纳')
         db.execute("UPDATE claim SET state='retired' WHERE project=? AND state!='retired'",(f'study:{mid}',))
         conflicts={i for item in notes.get('checks',[]) if item['relation']=='疑似冲突' for i in item['ids']}

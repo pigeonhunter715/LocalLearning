@@ -5,7 +5,7 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from unittest.mock import patch
 from types import SimpleNamespace
-import learn,engines,inference
+import learn,engines,inference,ingestion
 class Fake:
  device='mock';truncated=False;count=0
  def __init__(self,*a):pass
@@ -18,7 +18,7 @@ class Fake:
 args=SimpleNamespace(skip_audio=True,ocr=True,vision=True,groups=3,demo=True,device='cpu')
 p=learn.ROOT/'samples/pilot.mp4'
 db=learn.connect(':memory:')
-with TemporaryDirectory() as temp,patch.object(learn,'ROOT',Path(temp)),patch.object(inference,'Worker',Fake),patch.object(engines,'ocr',lambda:lambda img:['test text']):
+with TemporaryDirectory() as temp,patch.object(ingestion,'HOME',Path(temp)),patch.object(inference,'Worker',Fake),patch.object(engines,'ocr',lambda:lambda img:['test text']):
  try:learn.ingest(db,p,args)
  except MemoryError:pass
  else:raise AssertionError('expected interrupt')

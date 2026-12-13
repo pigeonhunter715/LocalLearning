@@ -3,16 +3,16 @@ from html import escape
 from pathlib import Path
 from collections import Counter
 from library import ROOT
+from settings import HOME
 from discovery import LABELS,link_ok
-from synthesis import get_rows
-from study import fresh
+from library import get_rows,fresh
 
 def e(s):return escape(str(s or ''),quote=True)
 def anchor(url,text):
     if not link_ok(url):return e(text)
     return f'<a target="_blank" rel="noreferrer noopener" href="{e(url)}">{e(text)} ↗</a>'
 def render(db,st,demo=False):
-    out=ROOT/'reports'/('demo-study-' if demo else 'study-')
+    out=HOME/'reports'/('demo-study-' if demo else 'study-')
     path=out.with_name(out.name+str(st['id'])+'.html')
     rows=get_rows(db,st['matches']);current=fresh(db,st)
     stale=st.get('summary') and not current

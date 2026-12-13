@@ -1,12 +1,12 @@
 from pathlib import Path
 import os,sys,json,subprocess
 import numpy as np
-ROOT=Path(__file__).resolve().parents[1]
+from settings import ROOT,SETTINGS
 def ocr():
  from rapidocr import RapidOCR,OCRVersion,ModelType
  p={'Global.use_cls':False,'Global.log_level':'error','EngineConfig.onnxruntime.intra_op_num_threads':3,'EngineConfig.onnxruntime.inter_op_num_threads':1}
  for key in ['Det','Rec']:
-  p[key+'.model_path']=str(ROOT/f'models/ocr/ch_PP-OCRv5_{key.lower()}_mobile.onnx')
+  p[key+'.model_path']=str(ROOT/SETTINGS.models.ocr_dir/f'ch_PP-OCRv5_{key.lower()}_mobile.onnx')
   p[key+'.ocr_version']=OCRVersion.PPOCRV5
   p[key+'.model_type']=ModelType.MOBILE
  engine=RapidOCR(params=p)
@@ -16,9 +16,9 @@ def ocr():
  return read
 def asr():
  import sherpa_onnx as s
- folder=ROOT/'models/asr/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25'
+ folder=ROOT/SETTINGS.models.asr
  if not (folder/'.complete').exists():raise FileNotFoundError(str(folder))
- rec=s.OfflineRecognizer.from_qwen3_asr(conv_frontend=str(folder/'conv_frontend.onnx'),encoder=str(folder/'encoder.int8.onnx'),decoder=str(folder/'decoder.int8.onnx'),tokenizer=str(folder/'tokenizer'),num_threads=4,max_new_tokens=192)
+ rec=s.OfflineRecognizer.from_qwen3_asr(conv_frontend=str(folder/'conv_frontend.onnx'),encoder=str(folder/'encoder.int8.onnx'),decoder=str(folder/'decoder.int8.onnx'),tokenizer=str(folder/'tokenizer'),num_threads=SETTINGS.models.worker_threads,max_new_tokens=192)
  def recognize(audio,lang=None):
   stream=rec.create_stream()
   stream.accept_waveform(16000,audio)

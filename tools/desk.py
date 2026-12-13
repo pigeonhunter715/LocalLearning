@@ -6,9 +6,10 @@ from functools import lru_cache
 from fastapi import FastAPI,Request,HTTPException
 from fastapi.responses import FileResponse,Response,JSONResponse
 import uvicorn
+from settings import HOME,SETTINGS
 from library import ROOT,connect,search,correct,fingerprint
-from study import init,load,fresh,attach
-from verification import current,decide,seal
+from study import init,load,fresh,attach,latest_failure
+from verification import catalog,current,decide,seal
 from synthesis import get_rows
 from discovery import link_ok,shortcuts,LABELS
 import desk_queue as tasks
@@ -16,10 +17,11 @@ import desk_queue as tasks
 UI=ROOT/'tools/ui'
 KEY=secrets.token_urlsafe(32)
 PORT=18136
-config=ROOT/'data/desktop-session.json'
+config=HOME/'data/desktop-session.json'
 stop=threading.Event()
 @contextlib.asynccontextmanager
 async def lifespan(app):
+    stop.clear()
     for scope in ['mine','demo']:
         with contextlib.closing(connect(tasks.path(scope))) as db:init(db)
     tasks.init()
@@ -27,7 +29,7 @@ async def lifespan(app):
     worker.start()
     yield
     stop.set()
-    worker.join(2)
+    worker.join(SETTINGS.queue.shutdown_grace)
 
 app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None,lifespan=lifespan)
 @app.middleware('http')
@@ -84,21 +86,29 @@ def sources(db):
 
 def overview(db,scope):
     docs=sources(db)
-    cards=list(current(db))
     history=[]
-    for raw, in db.execute('SELECT payload FROM study_record ORDER BY mission_id DESC'):
-        task=json.loads(raw)
-        stale=bool(task.get('summary') and not fresh(db,task))
+    totals=dict(cards=0,reviewed=0,contested=0,shared=0)
+    for task,count,valid,cards in catalog(db):
+        stale=bool(task.get('summary') and not valid)
         history.append(dict(id=task['id'],goal=task['goal'],mode=task['mode'],video=task['video'],date=task['started'],
-                      state='证据已变' if stale else task['state'],candidates=len(task['candidates']),
-                      count=sum(c['task']==task['id'] for c in cards),sources=task['sources'] or task.get('local_ids') or []))
-    return dict(history=history,docs=docs,jobs=tasks.jobs(scope),cards=len(cards),reviewed=sum(c['state']=='reviewed' for c in cards),
-            contested=sum(c['state']=='contested' for c in cards),shared=sum(c['shared'] for c in cards),
-            youtube=bool(os.environ.get('YOUTUBE_API_KEY')))
+                      state='证据已变' if stale else task['state'],candidates=count,
+                      count=len(cards),sources=task['sources'] or task.get('local_ids') or []))
+        for c in cards:
+            totals['cards']+=1
+            totals['reviewed']+=int(c['state']=='reviewed')
+            totals['contested']+=int(c['state']=='contested')
+            totals['shared']+=int(c['shared'])
+    return dict(history=history,docs=docs,worker=tasks.health(),jobs=tasks.jobs(scope),**totals,
+                youtube=bool(os.environ.get('YOUTUBE_API_KEY')))
 
 @app.get('/api/state')
 def state(scope:str):
     with session(scope) as db:return overview(db,scope)
+
+@app.get('/api/queue')
+def queue_state(scope:str):
+    try:return dict(jobs=tasks.jobs(scope),worker=tasks.health())
+    except sqlite3.OperationalError:return dict(worker=dict(alive=True,delayed=True,status='队列忙，稍后刷新'))
 
 @app.get('/api/cards')
 def cards(scope:str):
@@ -113,7 +123,7 @@ def detail(scope:str,mid:int):
     with session(scope) as db:
         st=load(db,mid)
         summary=st.get('summary') if fresh(db,st) else None
-        return dict(id=mid,goal=st['goal'],mode=st['mode'],queries=st['queries'],started=st['started'],errors=st['errors'],
+        return dict(id=mid,goal=st['goal'],mode=st['mode'],queries=st['queries'],started=st['started'],errors=st['errors']+(latest_failure(db,mid) if st.get('summary') else []),
              state='证据已变' if st.get('summary') and not summary else st['state'],summary=summary,
              links=shortcuts(st['queries']) if st['mode']=='web' else [],
              refs=[{k:r[k] for k in ('id','source_id','title','body','locator','start_ms','kind')} for r in get_rows(db,st['matches'])],
@@ -200,7 +210,8 @@ def main():
         url=f'http://127.0.0.1:{PORT}/#'+k+('/demo' if demo else '/mine')
         if '--headless' not in sys.argv:webbrowser.open(url)
         print('工作台已启动。保持窗口开启，按 Ctrl+C 关闭服务。',flush=True)
-    lock=(ROOT/'data/desktop.lock').open('a+b')
+    (HOME/'data').mkdir(exist_ok=True,parents=True)
+    lock=(HOME/'data/desktop.lock').open('a+b')
     lock.seek(0)
     try:msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
     except OSError:

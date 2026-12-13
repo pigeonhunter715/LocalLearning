@@ -88,9 +88,12 @@ function home(){
  ${st.contested?`<div class="notice warn">${st.contested} 张卡片需核对 ${btn('conflicts','去核对','link')}</div>`:''}</section>
  <section class="panel compact"><div class="between"><h2>资料速览</h2>${btn('library','查看全部','link')}</div>${displayDocs()}</section></div></div>`
 }
+let historySize=30
 function jobs(){
- return `<div class="flow"><section class="panel"><div class="between"><h2>处理队列</h2><small>按顺序执行，避免同时占用显存</small></div>${state.jobs.map(j=>`<div class="line"><div class="copy"><strong>${e(j.label)}</strong><small>${e(j.detail||j.created)}</small></div>${chip(j.state)}<div class="buttons">${j.state==='等待中'?btn('cancel:'+j.id,'取消','link'):['失败','中断','已取消','待处理'].includes(j.state)?btn('resume:'+j.id,'重试','link'):j.task?btn('task:'+j.task,'查看','link'):j.source?btn('source:'+j.source,'查看','link'):''}</div></div>`).join('')||'<p class="sub">暂无排队任务。</p>'}</section>
- <section class="panel"><div class="between"><h2>学习历史</h2>${btn('home','新建学习','outline')}</div>${state.history.map(taskRow).join('')||empty('jobs','还没有学习任务','可在工作台按主题发起学习。')}</section></div>`
+ const alert=!state.worker.alive||state.worker.delayed||state.worker.status.includes('重试')
+ const status=e(state.worker.status)
+ return `<div class="flow"><section class="panel"><div class="between"><h2>处理队列</h2><small class="${alert?'chip warn':''}">工作线程 · ${status}</small></div>${state.jobs.map(j=>`<div class="line"><div class="copy"><strong>${e(j.label)}</strong><small>${e(j.detail||j.created)}</small></div>${chip(j.state)}<div class="buttons">${j.state==='等待中'?btn('cancel:'+j.id,'取消','link'):['失败','中断','已取消','待处理'].includes(j.state)?btn('resume:'+j.id,'重试','link'):j.task?btn('task:'+j.task,'查看','link'):j.source?btn('source:'+j.source,'查看','link'):''}</div></div>`).join('')||'<p class="sub">暂无排队任务。</p>'}</section>
+ <section class="panel"><div class="between"><h2>学习历史</h2>${btn('home','新建学习','outline')}</div>${state.history.slice(0,historySize).map(taskRow).join('')||empty('jobs','还没有学习任务','可在工作台按主题发起学习。')}${state.history.length>historySize?btn('more','加载更多','link'):''}</section></div>`
 }
 function ref(r){
  return `<div class="ev"><div class="meta">${chip(names[r.kind])} 证据 ${r.id} · ${e(r.locator)}</div><p>${e(r.body)}</p>${btn('source:'+r.source_id+':'+r.id,r.title||'回看来源 '+r.source_id,'link','right')}</div>`
@@ -182,6 +185,7 @@ async function go(dest){
 }
 async function click(code){
  const [op,a,b]=code.split(':'), i=Number(a)
+ if(op==='more'){historySize+=30;view.innerHTML=jobs();return}
  if(op==='close')return modal.close()
  if(op==='about')return show('使用与隐私','<p>本地资料、抽帧、转写和归纳保存在本机。联网学习会向检索服务发送主题词。外部链接在点击后访问。</p><p>个人库的复核和授权是两个步骤。只有主动授权的卡片及引用片段能被只读 MCP 查询。查询结果可能进入 Codex 对话。撤回只影响后续查询。</p><p>遇到模型误判可修订证据，再重新处理任务。演示库不向 Codex 提供内容。</p>','知道了',()=>{})
  if(op==='stop')return show('关闭本地工作台？','<p>将停止本机工作台服务。资料和任务保留，Codex 的只读查询仍可使用。</p>','关闭服务',async()=>{
@@ -230,9 +234,22 @@ document.addEventListener('click',ev=>{const el=ev.target.closest('button[data-d
 document.addEventListener('input',ev=>{if(ev.target.id==='goal')draft=ev.target.value})
 document.addEventListener('keydown',ev=>{if(ev.target.id==='query'&&ev.key==='Enter')click('search').catch(err=>toast(err.message))})
 document.addEventListener('change',ev=>{if(ev.target.id==='kind')document.querySelectorAll('[data-kind]').forEach(x=>{const k=ev.target.value;x.hidden=k==='deep'?x.dataset.deep!=='1':!!k&&x.dataset.kind!==k})})
+let polling=false
 setInterval(async()=>{
- if(!state||modal.open||!['home','jobs'].includes(route)||document.hidden)return
- if(route==='jobs'){const now=await api('state').catch(()=>null);if(now&&JSON.stringify(now)!==JSON.stringify(state))render().catch(()=>{})}
- else if(state.jobs.some(j=>['等待中','运行中'].includes(j.state))&&document.activeElement.id!=='goal'&&mode==='notes')render().catch(()=>{})
+ if(polling||!state||modal.open||!['home','jobs'].includes(route)||document.hidden)return
+ if(route==='home'&&(!state.jobs.some(j=>['等待中','运行中'].includes(j.state))||document.activeElement.id==='goal'||mode!=='notes'))return
+ const before=gen
+ polling=true
+ try{
+  const now=await api('queue')
+  if(before!==gen||modal.open)return
+  if(!now.jobs){state.worker=now.worker;if(route==='jobs')view.innerHTML=jobs();return}
+  if(JSON.stringify(now.jobs)!==JSON.stringify(state.jobs))await render()
+  else if(JSON.stringify(now.worker)!==JSON.stringify(state.worker)){
+   state.worker=now.worker
+   if(route==='jobs')view.innerHTML=jobs()
+  }
+ }catch(err){if(route==='jobs')toast(err.message)}
+ finally{polling=false}
 },2600)
 render().catch(err=>{view.textContent=err.message})

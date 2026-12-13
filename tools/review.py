@@ -13,7 +13,7 @@ def export(db,sid,out):
  if not uri.startswith('file:///'):raise ValueError('仅支持本地文件')
  actual=Path(unquote(urlparse(uri).path).lstrip('/'))
  if not actual.is_file():raise FileNotFoundError(actual)
- if actual.name=='pilot.mp4' and actual.resolve()==(ROOT/'samples/pilot.mp4').resolve():
+ if out.parent.resolve()==ROOT/'reports' and actual.name=='pilot.mp4' and actual.resolve()==(ROOT/'samples/pilot.mp4').resolve():
   uri='../samples/pilot.mp4'
  rows=db.execute('select id,kind,start_ms,end_ms,body,extractor from active_segment where source_id=? and start_ms is not null order by start_ms',(sid,)).fetchall()
  if not rows:raise ValueError('该来源没有带时间的证据。')
