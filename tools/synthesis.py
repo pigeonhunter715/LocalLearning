@@ -1,6 +1,5 @@
 """Produce traceable, unreviewed notes. External material is inert input."""
 
-import hashlib
 import json
 import re
 
@@ -8,6 +7,7 @@ from contracts import TEXT, shape
 from discovery import clean, tokens
 from inference import Worker
 from library import get_rows, search, snapshot, vectorize
+from model_keys import KEYS
 from storage import write
 
 PLAN = shape(zh=TEXT, en=TEXT, extra=TEXT, focus=TEXT)
@@ -35,7 +35,7 @@ def plan(goal):
         queries = [normalize_query(result[k]) for k in ("zh", "en", "extra")]
         if any(not q or re.search(r"\d{8,}", q) for q in queries):
             raise ValueError("无检索词")
-        return list(dict.fromkeys(queries)), clean(result["focus"], 120), "Qwen3.5-4B"
+        return list(dict.fromkeys(queries)), clean(result["focus"], 120), KEYS.vision
     except (ValueError, MemoryError, OSError, RuntimeError, KeyError, TypeError) as e:
         return [seed], goal, "原词检索 · " + clean(e, 90)
 
@@ -56,7 +56,7 @@ def choose(db, goal, sources=None, limit=8):
         ).fetchall()
         if not data:
             continue
-        key = "focus-" + hashlib.sha256(("focus-v2:" + goal).encode()).hexdigest()[:16] + "-%"
+        key = KEYS.focus(goal) + "-%"
         focus = db.execute(
             "SELECT id,kind,body FROM active_segment WHERE source_id=? AND fingerprint LIKE ? ORDER BY start_ms,id",
             (sid, key),
@@ -78,8 +78,8 @@ def choose(db, goal, sources=None, limit=8):
         ):
             meta = db.execute(
                 """SELECT id,kind,body,extractor FROM active_segment WHERE source_id=?
-                AND (fingerprint LIKE 'deep3-%' OR kind IN ('speech','ocr')) ORDER BY start_ms,id""",
-                (sid,),
+                AND (fingerprint LIKE ? OR kind IN ('speech','ocr')) ORDER BY start_ms,id""",
+                (sid, KEYS.deep + "-%"),
             ).fetchall()
             if meta:
                 if procedural:
@@ -196,7 +196,7 @@ def distill(goal, rows, focus=""):
 
         notes["checks"] = compare(model, rows)
         notes["generation_usage"] = first
-        notes.update(model="Qwen3.5-4B Q4_K_M", device=model.device, usage=model.usage)
+        notes.update(model=KEYS.vision, device=model.device, usage=model.usage)
     return notes
 
 

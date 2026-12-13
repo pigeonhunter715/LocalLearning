@@ -12,9 +12,10 @@ from discovery import clean
 from engines import frames, scenes
 from inference import Worker
 from library import fingerprint, terms
+from model_keys import KEYS
 
 VIDEO = {".mkv", ".mp4", ".mov", ".avi", ".webm", ".m4v", ".mpeg", ".mpg", ".ts", ".wmv"}
-VERSION = "deep3"
+VERSION = KEYS.deep
 
 
 def source_file(db, sid):
@@ -178,7 +179,7 @@ def scan(db, sid):
                 hint = m.split("中心")[1].split("移动")[0]
                 if any(x != hint for x in re.findall("向[左右上下]", text)) and len(hint) == 2:
                     text = "方向描述与测量不一致，请回看原片。" + text
-            data.append(("frames", tag, a, b, text, "qwen3.5-shot-draft", f"v{a}"))
+            data.append(("frames", tag, a, b, text, KEYS.vision + "-shot-draft", f"v{a}"))
     if not any(r[0] == "frames" for r in data):
         raise ValueError("未获得完整视觉笔记。")
     if source_file(db, sid) != p:

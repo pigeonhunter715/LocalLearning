@@ -7,7 +7,10 @@ import re
 import subprocess
 
 from library import fingerprint, imported, passages, reusable_audio, store
-from settings import HOME, ROOT, SETTINGS
+from model_keys import KEYS
+from settings import HOME, SETTINGS
+
+IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 
 
 def stamp(ms):
@@ -26,13 +29,13 @@ def media(p, args, cached_speech=(), cache=None):
     from engines import asr, frames, ocr, scenes, vad
     from inference import Worker, require_memory
 
-    if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".bmp"}:
+    if p.suffix.lower() in IMAGE_EXTENSIONS:
         im = cv2.imdecode(np.fromfile(p, dtype=np.uint8), cv2.IMREAD_COLOR)
         if im is None:
             raise ValueError("图片无法读取")
         lines = ocr()(im)
         if lines:
-            yield ("ocr", "图中文字", None, None, "\n".join(lines), "ppocr-v5")
+            yield ("ocr", "图中文字", None, None, "\n".join(lines), KEYS.ocr)
         if args.vision:
             scale = min(1, 640 / max(im.shape[:2]))
             small = cv2.resize(im, None, fx=scale, fy=scale)
@@ -44,7 +47,7 @@ def media(p, args, cached_speech=(), cache=None):
                 if m.truncated:
                     raise RuntimeError("图片描述超出长度限制，未写入不完整描述。")
                 if desc:
-                    yield ("passage", "画面描述 · 待核实", None, None, desc, "qwen3.5-4b-q4")
+                    yield ("passage", "画面描述 · 待核实", None, None, desc, KEYS.vision)
         return
     st = json.loads(
         subprocess.check_output(
@@ -71,7 +74,7 @@ def media(p, args, cached_speech=(), cache=None):
                 model = asr()
             text = model(audio)
             if text:
-                yield timed("speech", a, b, text, SETTINGS.models.asr_revision)
+                yield timed("speech", a, b, text, KEYS.audio)
         del model
         gc.collect()
     has_video = any(
@@ -93,7 +96,7 @@ def media(p, args, cached_speech=(), cache=None):
                 text = "\n".join(read(images[len(images) // 2]))
                 if text and text not in seen_ocr:
                     seen_ocr.add(text)
-                    yield timed("ocr", a, b, text, "ppocr-v5")
+                    yield timed("ocr", a, b, text, KEYS.ocr)
             del read
             gc.collect()
         if args.vision:
@@ -103,7 +106,7 @@ def media(p, args, cached_speech=(), cache=None):
                 stage = cache / f"{a}-{b}.txt"
                 if stage.exists() and stage.stat().st_size:
                     yield timed(
-                        "frames", a, b, stage.read_text(encoding="utf-8"), "qwen3.5-4b-q4-draft"
+                        "frames", a, b, stage.read_text(encoding="utf-8"), KEYS.vision + "-draft"
                     )
                 else:
                     todo.append((a, b))
@@ -128,7 +131,7 @@ def media(p, args, cached_speech=(), cache=None):
                         tmp.write_text(text, encoding="utf-8")
                         tmp.replace(stage)
                         print(stamp(a), "已保存画面进度", flush=True)
-                        yield timed("frames", a, b, text, "qwen3.5-4b-q4-draft")
+                        yield timed("frames", a, b, text, KEYS.vision + "-draft")
 
 
 def ingest(db, p, args):
@@ -138,26 +141,25 @@ def ingest(db, p, args):
     doc = p.suffix.lower() in (".md", ".txt", ".srt", ".vtt", ".docx", ".pdf")
     digest = fingerprint(p)
     cached = [] if doc or args.skip_audio else reusable_audio(db, p, digest)
-    config = (
-        "pilot-v1-doc"
+    config, legacy = (
+        ("pilot-v1-doc", None)
         if doc
-        else f"pilot-v5-{args.skip_audio}-{args.ocr}-{args.vision}-{args.groups}-{SETTINGS.models.asr_revision}"
+        else KEYS.media(
+            args.skip_audio,
+            args.ocr,
+            args.vision,
+            args.groups,
+            image=p.suffix.lower() in IMAGE_EXTENSIONS,
+        )
     )
     if any(r["extractor"] == "reviewed" for r in cached):
         # Switching back to a previously used mode must not resurrect obsolete wording.
         version = json.dumps([tuple(r)[:6] for r in cached], ensure_ascii=False)
         config += "-" + hashlib.sha256(version.encode()).hexdigest()[:20]
     old = imported(db, p, digest, config)
-    if (
-        not old
-        and not doc
-        and SETTINGS.models.asr_revision == "qwen3-asr-0.6b-int8"
-        and not (ROOT / "config/runtime.local.toml").exists()
-    ):
-        # A no-op import after the upgrade must not retire the existing annotated v4 source.
-        old = imported(
-            db, p, digest, f"pilot-v4-{args.skip_audio}-{args.ocr}-{args.vision}-{args.groups}"
-        )
+    if not old and legacy:
+        # A no-op import after an upgrade must retain the annotated v4 source.
+        old = imported(db, p, digest, legacy)
     if old:
         print("已索引，跳过重复处理", old[0])
         return old[0]

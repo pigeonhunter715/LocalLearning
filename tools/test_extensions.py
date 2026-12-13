@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import desk
@@ -13,6 +14,7 @@ import platforms
 import settings
 import study
 from library import connect, get_rows, snapshot, store
+from model_keys import ModelKeys
 from platforms import Platform
 from storage import migrate
 
@@ -86,6 +88,49 @@ class Extensions(unittest.TestCase):
                 override.write_text(content)
                 with self.assertRaises(ValueError):
                     settings.load(dst)
+
+    def test_cache_versions_track_only_relevant_engines(self):
+        models = settings.load(settings.ROOT / "config").models
+
+        def changed(**overrides):
+            return ModelKeys.from_config(SimpleNamespace(**(vars(models) | overrides)))
+
+        base = changed()
+        for alt in [
+            changed(vlm="other.gguf"),
+            changed(projector="alt.gguf"),
+            changed(vlm_revision="v9"),
+        ]:
+            self.assertNotEqual(base.deep, alt.deep)
+            self.assertNotEqual(base.focus("topic"), alt.focus("topic"))
+            self.assertNotEqual(base.media(False, False, True, 4), alt.media(False, False, True, 4))
+            self.assertEqual(base.media(False, False, False, 4), alt.media(False, False, False, 4))
+        for alt in [changed(embedding_dims=320), changed(embedding="alt.gguf")]:
+            self.assertNotEqual(base.embedding, alt.embedding)
+            self.assertEqual(base.media(False, True, True, 4), alt.media(False, True, True, 4))
+        speech = changed(asr="other")
+        self.assertNotEqual(base.audio, speech.audio)
+        self.assertIsNone(speech.media(False, False, False, 8)[1])
+        self.assertEqual(base.media(True, True, True, 8), speech.media(True, True, True, 8))
+        ocr = changed(ocr_dir="alt")
+        self.assertNotEqual(
+            base.media(False, False, False, 8, image=True),
+            ocr.media(False, False, False, 8, image=True),
+        )
+        self.assertEqual(base.media(False, False, True, 4), ocr.media(False, False, True, 4))
+
+    def test_original_settings_reuse_annotated_v4_and_v5(self):
+        import tomllib
+
+        with (settings.ROOT / "config/runtime.toml").open("rb") as f:
+            m = SimpleNamespace(**tomllib.load(f)["models"])
+        keys = ModelKeys.from_config(m)
+        self.assertEqual(keys.deep, "deep3")
+        self.assertEqual(
+            keys.media(False, True, True, 8),
+            ("pilot-v5-False-True-True-8-qwen3-asr-0.6b-int8", "pilot-v4-False-True-True-8"),
+        )
+        self.assertEqual(keys.embedding, "qwen3-emb-0.6b-q8-06507c7b")
 
     def test_v1_upgrade_is_repeatable(self):
         with closing(sqlite3.connect(":memory:")) as db:

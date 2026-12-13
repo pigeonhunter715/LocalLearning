@@ -7,6 +7,7 @@ import sqlite3
 import unicodedata
 from pathlib import Path
 
+from model_keys import KEYS
 from settings import HOME, SETTINGS
 from settings import ROOT as ROOT
 from storage import migrate, write
@@ -112,7 +113,7 @@ def reusable_audio(db, p, digest):
     ).fetchall()
     if not rows:
         return []
-    model = SETTINGS.models.asr_revision
+    model = KEYS.audio
     for r in rows:
         origin = r["extractor"]
         if origin == "reviewed":
@@ -180,7 +181,7 @@ def imported(db, p, digest, config):
     ).fetchone()
 
 
-REV = SETTINGS.models.embedding_revision
+REV = KEYS.embedding
 
 
 def vectorize(db, m):

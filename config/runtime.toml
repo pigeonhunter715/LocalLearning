@@ -15,6 +15,9 @@ disk_reserve_gib = 60
 enabled = ["archive", "paper", "peer", "daily", "youtube", "bili"]
 
 [models]
+# 原路径替换权重时，必须同时更新对应的 revision。
+vlm_revision = "qwen3.5-4b-q4"
+ocr_revision = "ppocr-v5"
 vlm = "models/vlm4/Qwen3.5-4B-Q4_K_M.gguf"
 projector = "models/vlm4/mmproj-F16.gguf"
 embedding = "models/emb/Qwen3-Embedding-0.6B-Q8_0.gguf"

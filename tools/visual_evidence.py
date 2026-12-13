@@ -1,6 +1,5 @@
 """A focused second look at sampled footage, with reproducible image-change measurements."""
 
-import hashlib
 import math
 
 import cv2
@@ -9,6 +8,7 @@ from discovery import clean
 from engines import frames
 from inference import Worker
 from library import terms
+from model_keys import KEYS
 
 
 def change(images):
@@ -23,8 +23,7 @@ def change(images):
 
 
 def focused(db, sid, p, goal):
-    key = hashlib.sha256(("focus-v2:" + goal).encode()).hexdigest()[:16]
-    code = "focus-" + key
+    code = KEYS.focus(goal)
     if db.execute(
         "SELECT 1 FROM active_segment WHERE source_id=? AND fingerprint LIKE ?", (sid, code + "-%")
     ).fetchone():
@@ -64,7 +63,7 @@ def focused(db, sid, p, goal):
                 k in text for k in ["静止", "不动", "没有变化", "保持不变", "无明显变化"]
             ):
                 text = "[需回看，画面局部有明显像素变化] " + text
-            entries.append(("frames", loc, a, b, text, "qwen3.5-focused-draft"))
+            entries.append(("frames", loc, a, b, text, KEYS.vision + "-focused-draft"))
     if not any(e[0] == "frames" for e in entries):
         raise ValueError("未得到完整的二次观察")
     with db:
@@ -75,7 +74,3 @@ def focused(db, sid, p, goal):
                 (sid, kind, loc, a, b, body, terms(body), extractor, f"{code}-{i}"),
             )
     return code
-
-
-def evidence_key(goal):
-    return "focus-" + hashlib.sha256(("focus-v2:" + goal).encode()).hexdigest()[:16]

@@ -20,6 +20,7 @@ from discovery import CAP, LABELS, link_ok, shortcuts
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse, Response
 from library import ROOT, connect, correct, fingerprint, search
+from model_keys import KEYS
 from platforms import capabilities
 from settings import HOME, SETTINGS
 from study import attach, fresh, init, latest_failure, load
@@ -130,9 +131,12 @@ def media_type(uri):
 
 def sources(db):
     out = []
-    for r in db.execute("""SELECT s.id,s.title,s.canonical_uri,count(*) AS total,max(a.end_ms) AS ms,
-                max(a.fingerprint='deep3-rhythm') AS deep, substr(s.retrieved_at,1,10) AS date
-                FROM source s JOIN active_segment a ON a.source_id=s.id GROUP BY s.id ORDER BY s.id DESC"""):
+    for r in db.execute(
+        """SELECT s.id,s.title,s.canonical_uri,count(*) AS total,max(a.end_ms) AS ms,
+                max(a.fingerprint=?) AS deep, substr(s.retrieved_at,1,10) AS date
+                FROM source s JOIN active_segment a ON a.source_id=s.id GROUP BY s.id ORDER BY s.id DESC""",
+        (KEYS.deep + "-rhythm",),
+    ):
         v = dict(r)
         v["kind"] = media_type(v.pop("canonical_uri"))
         out.append(v)
@@ -256,9 +260,9 @@ def origin(scope: str, sid: int):
                 dict,
                 db.execute(
                     """SELECT a.id,a.kind,a.body,a.locator,a.start_ms,a.end_ms,a.extractor,
-            a.fingerprint LIKE 'deep3-%' AS deep FROM active_segment a WHERE a.source_id=?
+            a.fingerprint LIKE ? AS deep FROM active_segment a WHERE a.source_id=?
             ORDER BY a.start_ms,a.id""",
-                    (sid,),
+                    (KEYS.deep + "-%", sid),
                 ),
             )
         )
