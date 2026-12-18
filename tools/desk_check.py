@@ -14,10 +14,21 @@ import desk
 import desk_queue
 import uvicorn
 from library import ROOT
-from platforms import vault
+from platforms import bili_browser, vault
+
+
+def simulate_login(attempt):
+    """Exercise the whole desk lifecycle without opening a live account page."""
+    attempt.message = "请在测试窗口确认登录。"
+    while not attempt.stop.wait(0.03):
+        if attempt.check.is_set():
+            return "演示测试用户"
+    return ""
+
 
 if __name__ == "__main__":
     with TemporaryDirectory() as folder:
+        bili_browser._interactive = simulate_login
         vault.HOME = Path(folder)
         desk_queue.FOLDER = Path(folder) / "data"
         desk_queue.FOLDER.mkdir()

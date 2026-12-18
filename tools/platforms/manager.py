@@ -6,7 +6,7 @@ import time
 
 from settings import SETTINGS
 
-from . import ALL, PLUGINS, accounts, custom, providers, tracks, vault
+from . import ALL, PLUGINS, accounts, bili_browser, custom, providers, tracks, vault
 
 FEATURED = ("youtube", "bili")
 
@@ -40,6 +40,8 @@ def describe(code, port, items=None):
         login=code in FEATURED,
         account=None,
     )
+    if code == "bili":
+        item["browser"] = bili_browser.status()
     if item["login"]:
         item.update(flow=accounts.status(code), callback=f"http://127.0.0.1:{port}/oauth/{code}")
         if row["account"]:
@@ -67,6 +69,13 @@ def warnings():
         if code not in SETTINGS.search.enabled:
             continue
         row = vault.read(code)
+        if (
+            code == "bili"
+            and row["enabled"]
+            and (bili_browser.status()["account"] or {}).get("expired")
+        ):
+            result.append(code)
+            continue
         if not row["enabled"] or not row["account"]:
             continue
         if code == "youtube" and row["renewable"]:
@@ -120,6 +129,8 @@ def diagnose(code, kind, url, provider=None):
             tracks=counts,
             duration=duration,
         )
+    if kind == "browser" and code == "bili":
+        return dict(message="已确认 B 站登录 · " + bili_browser.use())
     if kind == "account" and code in FEATURED:
         label = accounts.authorized(code, lambda account: accounts.profile(code, account))
         return dict(message="只读账号验证通过 · " + label)
@@ -139,6 +150,18 @@ def act(body, port):
     op = body.get("op")
     if code in items:
         custom.check_revision(items, code, body.get("revision"))
+    if code == "bili" and op in ("web_login", "web_cancel", "web_check", "web_forget"):
+        if op == "web_login":
+            bili_browser.begin()
+            return dict(message="请在新窗口完成 B 站登录。")
+        if op == "web_cancel":
+            bili_browser.cancel()
+            return dict(message="正在取消登录。")
+        if op == "web_check":
+            bili_browser.confirm()
+            return dict(message="正在确认登录状态。")
+        bili_browser.forget()
+        return dict(message="已退出知映中的 B 站登录。")
     if op == "test":
         try:
             result = diagnose(code, body.get("kind"), body.get("url", ""), available[code])
@@ -157,6 +180,8 @@ def act(body, port):
             raise ValueError("平台未启用或不支持自动检索。")
         if op == "enabled" and not value:
             accounts.cancel(code)
+            if code == "bili":
+                bili_browser.cancel()
         if code in items:
             custom.switch(code, body["revision"], op, value)
         else:

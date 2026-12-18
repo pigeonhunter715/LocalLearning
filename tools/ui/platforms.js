@@ -22,7 +22,13 @@ const connections = (() => {
   }
   const logo = (p) =>
     `<span aria-hidden="true" class="platform-logo logo-${e(p.code)}">${marks[p.code] ? `<svg viewBox="0 0 24 24">${marks[p.code]}</svg>` : icon('paper', 24)}</span>`
-  const labels = { link: '验证链接', account: '验证账号', media: '检测轨道', search: '测试搜索' }
+  const labels = {
+    link: '验证链接',
+    account: '验证账号',
+    browser: '验证登录',
+    media: '检测轨道',
+    search: '测试搜索',
+  }
   const results = new Map(),
     flows = new Map()
   let current = null,
@@ -40,6 +46,37 @@ const connections = (() => {
      <div>${e(value.message)}${tracks ? `<div class="meta">${fmt(value.duration)}　字幕 ${tracks.subtitle}　音频 ${tracks.audio}　视频 ${tracks.video}</div>` : ''}
       ${k === 'media' && value.ok && value.url ? btn('learnlink:' + encodeURIComponent(value.url), '学习这条视频', 'link', 'right') : ''}
      </div><small>${e(value.at)}</small></div>`
+  }
+  function biliLogin(p) {
+    const { account: a, waiting, message } = p.browser
+    const status = waiting
+      ? badge('等待登录', 'amber')
+      : !a
+        ? badge('未登录', 'neutral')
+        : a.expired
+          ? badge('需要重新登录', 'amber')
+          : badge('已登录', 'green')
+    let actions = tool('web_login', '登录 B 站', 'primary', 'person')
+    let detail = '在独立的 Edge 窗口用 B 站 App 扫码，也可以在官网使用密码或短信登录。'
+    if (waiting) {
+      detail = message
+      actions =
+        tool('web_check', '我已登录', 'outline', 'check') + tool('web_cancel', '取消登录', 'link')
+    } else if (a) {
+      actions =
+        tool('browser', labels.browser) +
+        tool('web_forget', a.expired ? '清除登录' : '退出登录', 'pc-remove')
+      detail = a.expired
+        ? '请清除本机登录后重新登录。'
+        : e(a.name) +
+          ' · 上次验证 ' +
+          new Date(a.checked * 1000).toLocaleString('zh-CN', { hour12: false })
+    }
+    return `<div class="pc-block pc-bili-login"><div class="pc-line"><div class="pc-info"><h3>哔哩哔哩账号 ${status}</h3><p id="pc-bili-state" role="status">${detail}</p></div>
+      <div class="buttons">${actions}</div></div>
+      <small>登录后，测试搜索和已开启的自动搜索会使用此账号。登录状态保留在本机专用窗口中。</small>
+      ${!waiting && !a && message ? `<p class="pc-hint" role="status">${e(message)}</p>` : ''}
+      <div id="pc-browser">${result(p, 'browser')}</div></div>`
   }
   function account(p) {
     const a = p.account
@@ -71,7 +108,7 @@ const connections = (() => {
         : `${e(a.label)} · 访问令牌有效至 ${new Date(a.expires * 1000).toLocaleString('zh-CN', { hour12: false })}`
       : p.code === 'youtube'
         ? '可选。读取频道信息，缺少 API 密钥时用于搜索。'
-        : '可选。验证开放平台账号信息，公开搜索无需登录。'
+        : '仅用于验证开发者应用的账号信息。普通账号请使用上方的「登录 B 站」。'
     return `<div class="pc-block"><div class="pc-line"><div class="pc-info"><h3>账号授权 ${badge(status, !a ? 'neutral' : a.expired || a.soon ? 'amber' : 'green')}</h3><p>${detail}</p></div><div class="buttons">${buttons}</div></div>
      ${p.flow.waiting ? '<p class="pc-hint">请在平台官网完成授权。10 分钟内有效，完成后此处会自动更新。</p>' : p.flow.message && p.flow.message !== '账号已连接' ? `<p class="pc-hint">${e(p.flow.message)}</p>` : ''}
      <div id="pc-account">${result(p, 'account')}</div></div>`
@@ -93,10 +130,10 @@ const connections = (() => {
           ? '每次联网学习最多发送一个公开主题词至 ' + e(new URL(p.spec.api).hostname)
           : '联网学习时，向此平台发送公开主题词。'
     const keyState = local ? '本机已保存' : p.key ? '来自环境变量' : '未配置'
-    return `<div class="pc-block pc-line"><div class="pc-info"><h3>自动搜索 ${!p.configured ? badge('待配置', 'amber') : badge(p.ready ? '已开启' : '已关闭', p.ready ? 'green' : 'neutral')}</h3><p>${prompt}</p></div>
+    return `${p.browser ? biliLogin(p) : ''}<div class="pc-block pc-line"><div class="pc-info"><h3>自动搜索 ${!p.configured ? badge('待配置', 'amber') : badge(p.ready ? '已开启' : '已关闭', p.ready ? 'green' : 'neutral')}</h3><p>${prompt}</p></div>
     ${toggle(p, 'automatic', '自动搜索', !p.searchable || !p.configured)}</div>
     ${youtube ? `<div class="pc-block pc-line"><div class="pc-info"><h3>API 密钥 ${badge(keyState, p.key ? 'green' : 'neutral')}</h3><p>用于 YouTube Data API v3，保存在当前 Windows 用户下。</p></div><div class="buttons">${tool('key', local ? '更换密钥' : '配置密钥', local ? 'outline' : 'primary', 'key')}${local ? tool('clear_key', '移除', 'pc-remove') : ''}</div></div>` : ''}
-    ${p.login ? account(p) : ''}`
+    ${p.browser ? `<details class="pc-advanced" ${p.flow.waiting || p.account ? 'open' : ''}><summary>高级选项 · 开放平台授权</summary>${account(p)}</details>` : p.login ? account(p) : ''}`
   }
   function tests(p, tools) {
     if (!p.searchable && !p.direct && !p.spec) return ''
@@ -140,7 +177,7 @@ const connections = (() => {
         p.searchable && '自动搜索',
         p.shortcut && '网页搜索',
         p.links && '链接识别',
-        p.login && '账号授权',
+        p.browser ? '官网登录' : p.login && '账号授权',
         p.abstracts && '开放摘要',
         p.media && '开放媒体',
         p.direct && '字幕',
@@ -151,7 +188,7 @@ const connections = (() => {
         .map((t) => badge(t, 'neutral'))
         .join('')}</div>
       ${p.spec ? `<div class="pc-block pc-info"><h3>自定义平台</h3><p>${e(p.spec.link)}</p><div class="buttons">${btn('sc:edit:' + p.code, '编辑模板', 'link')}${tool('export', '导出 JSON', 'link')}${tool('remove', '移除平台', 'pc-remove')}</div></div>` : ''}
-      ${p.enabled ? settings(p) : `<div class="pc-block pc-info"><p>${inactive}</p><div class="buttons">${p.key === 'local' ? tool('clear_key', '移除本机密钥', 'pc-remove') : ''}${p.account ? tool('forget', '断开账号', 'pc-remove') : ''}</div></div>`}</section>
+      ${p.enabled ? settings(p) : `<div class="pc-block pc-info"><p>${inactive}</p><div class="buttons">${p.key === 'local' ? tool('clear_key', '移除本机密钥', 'pc-remove') : ''}${p.account ? tool('forget', '断开账号', 'pc-remove') : ''}${p.browser?.account ? tool('web_forget', '退出登录', 'pc-remove') : ''}</div></div>`}</section>
       ${p.enabled ? tests(p, data.tools) : ''}</div></div></div>`
   }
   async function loadPanel(code, id) {
@@ -162,14 +199,20 @@ const connections = (() => {
       for (const k of Object.keys(labels)) results.delete(testId(code, k))
     const html = screen(data, code)
     clearTimeout(timer)
-    if (current.flow?.waiting) {
+    if (current.flow?.waiting || current.browser?.waiting) {
       timer = setTimeout(async function check() {
         if (route !== 'connections' || id !== gen) return
         try {
           const res = await api('platforms')
           if (route !== 'connections' || id !== gen) return
           const item = res.items.find((x) => x.code === current.code)
-          if (item.flow.waiting) {
+          if (current.browser?.waiting && !item.browser.waiting) {
+            toast(item.browser.message || '登录状态已更新')
+            return render()
+          }
+          if (item.browser?.waiting && $('#pc-bili-state'))
+            $('#pc-bili-state').textContent = item.browser.message
+          if (item.flow.waiting || (item.browser?.waiting && !current.flow.waiting)) {
             timer = setTimeout(check, 2000)
             return
           }
@@ -267,7 +310,13 @@ const connections = (() => {
     value.at = new Date().toLocaleTimeString('zh-CN', { hour12: false })
     results.set(id, value)
     if (route === 'connections' && current.code === p.code) {
-      if (value.recheck || kind === 'account') return render()
+      if (
+        value.recheck ||
+        kind === 'account' ||
+        kind === 'browser' ||
+        (p.browser && kind === 'search')
+      )
+        return render()
       const btn = $('[data-do="pc:' + kind + '"]')
       if (btn) btn.disabled = false
       const box = $('#pc-' + kind)
@@ -310,6 +359,13 @@ const connections = (() => {
         },
       )
     if (op in labels) return test(p, op)
+    if (op === 'web_forget')
+      return show(
+        '退出知映中的 B 站登录？',
+        '<p>会清除知映的 B 站专用浏览器数据，包括登录状态和缓存。日常浏览器、开发者授权和学习资料均保留。已开启的自动搜索将恢复为公开搜索。</p>',
+        '退出登录',
+        () => operate(p, op),
+      )
     if (op === 'login') return login(p)
     if (op === 'key')
       return show(

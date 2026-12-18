@@ -38,9 +38,11 @@ def enabled(items=None):
 
 
 def capabilities():
+    from . import bili_browser
     from .tracks import supported
 
     items = custom.entries()
+    account = bili_browser.status()["account"]
     return [
         dict(
             code=p.code,
@@ -53,6 +55,11 @@ def capabilities():
             shortcut=bool(p.shortcut),
             needs_key=bool(p.required_env and not p.configured()),
             **({"revision": custom.revision(items[p.code])} if p.code in items else {}),
+            **(
+                {"revision": account.get("session", "")}
+                if p.code == "bili" and account and p.ready()
+                else {}
+            ),
         )
         for p in enabled(items)
     ]

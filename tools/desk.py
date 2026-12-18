@@ -23,7 +23,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from library import ROOT, connect, correct, fingerprint, search
 from model_keys import ModelKeys
-from platforms import accounts, capabilities, manager, tracks
+from platforms import accounts, bili_browser, capabilities, manager, tracks
 from platforms import label as platform_label
 from settings import HOME, SETTINGS
 from study import attach, fresh, init, latest_failure, load
@@ -49,6 +49,7 @@ async def lifespan(app):
     worker.start()
     yield
     stop.set()
+    bili_browser.cancel(shutdown=True)
     worker.join(SETTINGS.queue.shutdown_grace)
 
 
@@ -506,7 +507,9 @@ def main():
 
     def open_desk(k):
         url = f"http://127.0.0.1:{PORT}/#" + k + ("/demo" if demo else "/mine")
-        if "--platforms" in sys.argv:
+        if "--bili" in sys.argv:
+            url += "/connections/bili"
+        elif "--platforms" in sys.argv:
             url += "/connections"
         if "--headless" not in sys.argv:
             webbrowser.open(url)

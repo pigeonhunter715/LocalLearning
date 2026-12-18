@@ -1,7 +1,7 @@
 import re
-from urllib.parse import parse_qs, urlencode
+from urllib.parse import parse_qs, urlencode, urlsplit
 
-from . import accounts, vault
+from . import accounts, bili_browser, vault
 from .base import Platform
 from .transport import clean
 
@@ -9,15 +9,31 @@ from .transport import clean
 def search(q):
     if not vault.active("bili"):
         raise ValueError("哔哩哔哩已停用")
-    data = accounts.remote(accounts.BILI_SEARCH, query=dict(keyword=q, search_type="video", page=1))
-    if data.get("code") != 0:
-        raise ValueError("哔哩哔哩未开放本次检索，请使用网页搜索。")
-    items = (data.get("data") or {}).get("result") or []
+    if vault.read(bili_browser.KEY)["account"]:
+        items = []
+        for card in bili_browser.use(q):
+            href = card.get("href")
+            if not isinstance(href, str) or not href.startswith("https://www.bilibili.com/"):
+                continue
+            parsed = parse(urlsplit(href))
+            if parsed:
+                items.append(
+                    dict(
+                        bvid=parsed[0].split("?")[0], title=card.get("title"), author=card.get("author")
+                    )
+                )
+    else:
+        data = accounts.remote(accounts.BILI_SEARCH, query=dict(keyword=q, search_type="video", page=1))
+        if data.get("code") != 0:
+            raise ValueError("哔哩哔哩未开放本次检索，请登录 B 站后重试或使用网页搜索。")
+        items = (data.get("data") or {}).get("result") or []
     result = []
+    seen = set()
     for item in items[:20]:
         key = item.get("bvid")
-        if not isinstance(key, str) or not re.fullmatch(r"BV[A-Za-z0-9]{10}", key):
+        if not isinstance(key, str) or not re.fullmatch(r"BV[A-Za-z0-9]{10}", key) or key in seen:
             continue
+        seen.add(key)
         result.append(
             dict(
                 provider="bili",
@@ -36,9 +52,10 @@ def search(q):
 def parse(u):
     if u.hostname not in ("www.bilibili.com", "m.bilibili.com", "bilibili.com"):
         return None
-    if not re.fullmatch("/video/BV[A-Za-z0-9]{10}/?", u.path):
+    match = re.fullmatch(r"(?:/(?:zh-Hans|zh-Hant|en))?/video/(BV[A-Za-z0-9]{10})/?", u.path)
+    if not match:
         return None
-    code = u.path.split("/")[2]
+    code = match[1]
     part = parse_qs(u.query).get("p", ["1"])[0]
     if not re.fullmatch("[1-9][0-9]{0,3}", part):
         return None

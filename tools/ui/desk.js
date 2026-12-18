@@ -62,7 +62,7 @@ const names = {
   measurement: '测量',
 }
 const statuses = { reviewed: '已复核', contested: '待核对', draft: '草稿' }
-const [token, which, firstPage] = location.hash.slice(1).split('/')
+const [token, which, firstPage, platformCode] = location.hash.slice(1).split('/')
 if (token) {
   sessionStorage.setItem('desk', token)
   history.replaceState(null, '', location.pathname)
@@ -71,7 +71,7 @@ const key = sessionStorage.getItem('desk')
 let scope = which || sessionStorage.getItem('scope') || 'mine'
 let state,
   route = firstPage === 'connections' ? 'connections' : 'home',
-  param = '',
+  param = firstPage === 'connections' && platformCode === 'bili' ? 'bili' : '',
   segment = '',
   mode = 'notes',
   draft = '',
