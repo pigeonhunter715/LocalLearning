@@ -113,6 +113,9 @@ def diagnose(code, kind, url, provider=None):
             raise ValueError("请先保存 API 密钥或连接 YouTube 账号。")
         query = "延时摄影" if code == "bili" else "timelapse"
         found = provider.search(query)
+        if code == "bili":
+            kind = "账号搜索" if vault.read(bili_browser.KEY)["account"] else "免登录公开搜索"
+            return dict(message=f"{kind}返回 {len(found)} 条候选。")
         return dict(message=f"搜索接口响应正常，返回 {len(found)} 条候选。")
     if kind == "media" and tracks.supported(code):
         from direct import parse_link
@@ -150,13 +153,13 @@ def act(body, port):
     op = body.get("op")
     if code in items:
         custom.check_revision(items, code, body.get("revision"))
-    if code == "bili" and op in ("web_login", "web_cancel", "web_check", "web_forget"):
-        if op == "web_login":
-            bili_browser.begin()
+    if code == "bili" and op in ("web_login", "web_reopen", "web_cancel", "web_check", "web_forget"):
+        if op in ("web_login", "web_reopen"):
+            bili_browser.begin(reopen=op == "web_reopen")
             return dict(message="请在新窗口完成 B 站登录。")
         if op == "web_cancel":
             bili_browser.cancel()
-            return dict(message="正在取消登录。")
+            return dict(message="已停止等待，请自行关闭专用窗口。")
         if op == "web_check":
             bili_browser.confirm()
             return dict(message="正在确认登录状态。")

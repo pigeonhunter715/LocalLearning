@@ -48,7 +48,7 @@ const connections = (() => {
      </div><small>${e(value.at)}</small></div>`
   }
   function biliLogin(p) {
-    const { account: a, waiting, message } = p.browser
+    const { account: a, waiting, message, pending_profile } = p.browser
     const status = waiting
       ? badge('等待登录', 'amber')
       : !a
@@ -57,25 +57,36 @@ const connections = (() => {
           ? badge('需要重新登录', 'amber')
           : badge('已登录', 'green')
     let actions = tool('web_login', '登录 B 站', 'primary', 'person')
-    let detail = '在独立的 Edge 窗口用 B 站 App 扫码，也可以在官网使用密码或短信登录。'
+    let detail =
+      '可以免登录测试公开搜索。要使用账号，请在新开的首页点「登录」，看到自己的头像后关闭这次打开的 Edge 窗口。'
     if (waiting) {
-      detail = message
+      detail = e(message)
       actions =
-        tool('web_check', '我已登录', 'outline', 'check') + tool('web_cancel', '取消登录', 'link')
+        tool('web_check', '已关闭窗口，检查登录', 'outline', 'check') +
+        tool('web_cancel', '停止等待', 'link')
+    } else if (pending_profile) {
+      actions =
+        tool('web_check', '重新验证', 'primary', 'check') +
+        tool('web_reopen', '重新打开首页', 'outline') +
+        tool('web_forget', '清除登录', 'pc-remove')
+      detail = '专用浏览器数据已保留。请先关闭专用窗口，再验证登录。'
     } else if (a) {
       actions =
         tool('browser', labels.browser) +
+        tool('web_reopen', a.expired ? '重新打开首页' : '打开首页核对', 'outline') +
         tool('web_forget', a.expired ? '清除登录' : '退出登录', 'pc-remove')
       detail = a.expired
-        ? '请清除本机登录后重新登录。'
-        : e(a.name) +
-          ' · 上次验证 ' +
+        ? '请从官网首页右上角重新登录，完成后关闭专用窗口。'
+        : '当前账号「' +
+          e(a.name) +
+          '」 · 上次验证 ' +
           new Date(a.checked * 1000).toLocaleString('zh-CN', { hour12: false })
     }
     return `<div class="pc-block pc-bili-login"><div class="pc-line"><div class="pc-info"><h3>哔哩哔哩账号 ${status}</h3><p id="pc-bili-state" role="status">${detail}</p></div>
       <div class="buttons">${actions}</div></div>
-      <small>登录后，测试搜索和已开启的自动搜索会使用此账号。登录状态保留在本机专用窗口中。</small>
-      ${!waiting && !a && message ? `<p class="pc-hint" role="status">${e(message)}</p>` : ''}
+      <small>国内站 www.bilibili.com · 登录后，测试搜索和已开启的自动搜索会使用此账号。指定链接仍仅检查公开媒体。</small>
+      ${waiting || !a || a.expired ? '<small>如果带 Google 或 Facebook 选项的登录框提示版本不支持，请关掉登录框，回首页再点右上角「登录」。</small>' : ''}
+      ${!waiting && message ? `<p class="pc-hint" role="status">${e(message)}</p>` : ''}
       <div id="pc-browser">${result(p, 'browser')}</div></div>`
   }
   function account(p) {
@@ -188,7 +199,7 @@ const connections = (() => {
         .map((t) => badge(t, 'neutral'))
         .join('')}</div>
       ${p.spec ? `<div class="pc-block pc-info"><h3>自定义平台</h3><p>${e(p.spec.link)}</p><div class="buttons">${btn('sc:edit:' + p.code, '编辑模板', 'link')}${tool('export', '导出 JSON', 'link')}${tool('remove', '移除平台', 'pc-remove')}</div></div>` : ''}
-      ${p.enabled ? settings(p) : `<div class="pc-block pc-info"><p>${inactive}</p><div class="buttons">${p.key === 'local' ? tool('clear_key', '移除本机密钥', 'pc-remove') : ''}${p.account ? tool('forget', '断开账号', 'pc-remove') : ''}${p.browser?.account ? tool('web_forget', '退出登录', 'pc-remove') : ''}</div></div>`}</section>
+      ${p.enabled ? settings(p) : `<div class="pc-block pc-info"><p>${inactive}</p><div class="buttons">${p.key === 'local' ? tool('clear_key', '移除本机密钥', 'pc-remove') : ''}${p.account ? tool('forget', '断开账号', 'pc-remove') : ''}${p.browser?.account || p.browser?.pending_profile ? tool('web_forget', '清除登录', 'pc-remove') : ''}</div></div>`}</section>
       ${p.enabled ? tests(p, data.tools) : ''}</div></div></div>`
   }
   async function loadPanel(code, id) {
@@ -207,7 +218,9 @@ const connections = (() => {
           if (route !== 'connections' || id !== gen) return
           const item = res.items.find((x) => x.code === current.code)
           if (current.browser?.waiting && !item.browser.waiting) {
-            toast(item.browser.message || '登录状态已更新')
+            toast(
+              item.browser.message || (item.browser.account ? '已确认 B 站账号' : '登录状态已更新'),
+            )
             return render()
           }
           if (item.browser?.waiting && $('#pc-bili-state'))

@@ -1,4 +1,5 @@
 import re
+from importlib.util import find_spec
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from . import accounts, bili_browser, vault
@@ -9,9 +10,11 @@ from .transport import clean
 def search(q):
     if not vault.active("bili"):
         raise ValueError("哔哩哔哩已停用")
-    if vault.read(bili_browser.KEY)["account"]:
+    signed_in = bool(vault.read(bili_browser.KEY)["account"])
+    if signed_in or find_spec("playwright"):
         items = []
-        for card in bili_browser.use(q):
+        cards = bili_browser.use(q) if signed_in else bili_browser.guest_search(q)
+        for card in cards:
             href = card.get("href")
             if not isinstance(href, str) or not href.startswith("https://www.bilibili.com/"):
                 continue
@@ -25,7 +28,7 @@ def search(q):
     else:
         data = accounts.remote(accounts.BILI_SEARCH, query=dict(keyword=q, search_type="video", page=1))
         if data.get("code") != 0:
-            raise ValueError("哔哩哔哩未开放本次检索，请登录 B 站后重试或使用网页搜索。")
+            raise ValueError("哔哩哔哩未开放本次检索，请使用网页搜索。")
         items = (data.get("data") or {}).get("result") or []
     result = []
     seen = set()

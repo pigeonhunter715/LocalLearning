@@ -260,6 +260,7 @@ class PlatformSettings(unittest.TestCase):
         )
         data = dict(code=0, data=dict(result=[dict(item, bvid="bad"), item]))
         with (
+            patch("platforms.bilibili.find_spec", return_value=None),
             patch.object(accounts, "remote", return_value=data) as api,
             patch.object(discovery, "enabled", return_value=[provider]),
         ):
