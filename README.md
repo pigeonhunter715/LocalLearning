@@ -67,6 +67,11 @@
 - 此版本供本地试用，支持按主题联网搜索和受限的公开视频获取。尚未实现定时无人值守学习、Skill 自动发布和自动备份。未开通云端接口。不改变原有 ComfyUI 或全局 Python 包。
 - [技术设计](design/README.md) · [资源清单](design/resources.csv)
 
+## 贡献者 · Contributors
+
+- [pigeonhunter715](https://github.com/pigeonhunter715) 发起并维护知映，确定学习场景和功能优先级，在本机试用并反馈问题。
+- [OpenAI Codex](https://github.com/codex) 作为 AI 编程助手，参与架构设计，编写了大部分代码和测试，并协助排查问题、撰写使用指南。
+
 ## 命令行（可选）
 
 在 PowerShell 中执行。把示例路径换成自己的文件即可。默认实例只操作个人库，前置 --demo 可以切换至测试库。
